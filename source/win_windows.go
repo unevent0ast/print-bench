@@ -1,0 +1,201 @@
+package main
+
+import (
+	"encoding/base64"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"syscall"
+	"unsafe"
+)
+
+var (
+	crypt32    = syscall.NewLazyDLL("crypt32.dll")
+	kernel32   = syscall.NewLazyDLL("kernel32.dll")
+	user32     = syscall.NewLazyDLL("user32.dll")
+	pProtect   = crypt32.NewProc("CryptProtectData")
+	pUnprotect = crypt32.NewProc("CryptUnprotectData")
+	pLocalFree = kernel32.NewProc("LocalFree")
+	pMessage   = user32.NewProc("MessageBoxW")
+)
+
+type blob struct {
+	n uint32
+	p *byte
+}
+
+func crypt(proc *syscall.LazyProc, in []byte) ([]byte, error) {
+	if len(in) == 0 {
+		return nil, errors.New("empty")
+	}
+	i, o := blob{uint32(len(in)), &in[0]}, blob{}
+	r, _, err := proc.Call(uintptr(unsafe.Pointer(&i)), 0, 0, 0, 0, 1, uintptr(unsafe.Pointer(&o)))
+	if r == 0 {
+		return nil, err
+	}
+	defer pLocalFree.Call(uintptr(unsafe.Pointer(o.p)))
+	return append([]byte{}, unsafe.Slice(o.p, o.n)...), nil
+}
+
+// protect ties the check code to this Windows account.
+func protect(s string) (string, error) {
+	b, err := crypt(pProtect, []byte(s))
+	return base64.StdEncoding.EncodeToString(b), err
+}
+
+func unprotect(s string) string {
+	b, err := base64.StdEncoding.DecodeString(s)
+	if err != nil {
+		return ""
+	}
+	b, err = crypt(pUnprotect, b)
+	if err != nil {
+		return ""
+	}
+	return string(b)
+}
+
+func hide(c *exec.Cmd) {
+	c.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
+}
+
+func ask(title, text string, flags uintptr) int {
+	t, _ := syscall.UTF16PtrFromString(title)
+	b, _ := syscall.UTF16PtrFromString(text)
+	r, _, _ := pMessage.Call(0, uintptr(unsafe.Pointer(b)), uintptr(unsafe.Pointer(t)), flags)
+	return int(r)
+}
+
+func alert(text string) { ask("Print Bench", text, 0x30) }
+
+func dataDir() string  { return filepath.Join(os.Getenv("LOCALAPPDATA"), "PrintBench") }
+func orcaRoot() string { return filepath.Join(os.Getenv("APPDATA"), "OrcaSlicer") }
+
+func findOrca() string {
+	for _, d := range []string{os.Getenv("ProgramFiles"), os.Getenv("ProgramFiles(x86)"), filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs")} {
+		for _, n := range []string{"orca-slicer.exe", "OrcaSlicer.exe"} {
+			p := filepath.Join(d, "OrcaSlicer", n)
+			if _, err := os.Stat(p); err == nil {
+				return p
+			}
+		}
+	}
+	return ""
+}
+
+func openWindow(url string) {
+	prof := filepath.Join(dataDir(), "window")
+	for _, d := range []string{os.Getenv("ProgramFiles(x86)"), os.Getenv("ProgramFiles"), os.Getenv("LOCALAPPDATA")} {
+		for _, n := range []string{`Microsoft\Edge\Application\msedge.exe`, `Google\Chrome\Application\chrome.exe`} {
+			p := filepath.Join(d, n)
+			if _, err := os.Stat(p); err == nil {
+				if exec.Command(p, "--app="+url, "--user-data-dir="+prof, "--no-first-run", "--no-default-browser-check", "--window-size=1360,860").Start() == nil {
+					return
+				}
+			}
+		}
+	}
+	exec.Command("rundll32", "url.dll,FileProtocolHandler", url).Start()
+}
+
+func openSignIn(exe string) error {
+	c := exec.Command("cmd", "/k", exe, "auth", "login")
+	c.SysProcAttr = &syscall.SysProcAttr{CreationFlags: 0x00000010}
+	c.Env = claudeEnv()
+	return c.Start()
+}
+
+func openFolder(p string) error { return exec.Command("explorer", p).Start() }
+
+const uninstallKey = `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\PrintBench`
+
+func installDir() string { return filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs", "Print Bench") }
+
+func ps(script string, env ...string) error {
+	c := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", script)
+	c.Env = append(os.Environ(), env...)
+	hide(c)
+	return c.Run()
+}
+
+// setup handles install and uninstall. It returns true when the app should not carry on running.
+func setup(args []string) bool {
+	self, _ := os.Executable()
+	dst := filepath.Join(installDir(), "Print Bench.exe")
+	if len(args) > 0 && args[0] == "--uninstall" {
+		if ask("Print Bench", "Remove Print Bench from this computer?\n\nYour projects and OrcaSlicer profiles will be kept.", 0x24) != 6 {
+			return true
+		}
+		quitRunning()
+		ps(`foreach($d in 'Desktop','Programs'){ $f=Join-Path ([Environment]::GetFolderPath($d)) 'Print Bench.lnk'; if(Test-Path -LiteralPath $f){Remove-Item -LiteralPath $f} }`)
+		r := exec.Command("reg", "delete", uninstallKey, "/f")
+		hide(r)
+		r.Run()
+		c := exec.Command("powershell", "-NoProfile", "-NonInteractive", "-Command", `Start-Sleep 3; Remove-Item -LiteralPath $env:PB_EXE; Remove-Item -LiteralPath (Split-Path $env:PB_EXE)`)
+		c.Env = append(os.Environ(), "PB_EXE="+dst)
+		c.Dir = os.TempDir()
+		hide(c)
+		c.Start()
+		return true
+	}
+	if len(args) > 0 && args[0] == "--portable" || samePath(self, dst) {
+		return false
+	}
+	text := "Install Print Bench for your Windows account?\n\nYes: install it and add it to the desktop and Start menu.\nNo: just run it this time."
+	if _, err := os.Stat(dst); err == nil {
+		text = "Update the Print Bench that's already installed?\n\nYes: replace it with this version. Your projects are kept.\nNo: just run this version this time."
+	}
+	switch ask("Print Bench", text, 0x23) {
+	case 7:
+		return false
+	case 6:
+	default:
+		return true
+	}
+	quitRunning()
+	b, err := os.ReadFile(self)
+	if err == nil {
+		err = os.MkdirAll(installDir(), 0o755)
+	}
+	if err == nil {
+		err = os.WriteFile(dst, b, 0o755)
+	}
+	if err != nil {
+		alert("It couldn't be installed: " + err.Error() + "\n\nClose Print Bench if it's open, then try again.")
+		return true
+	}
+	if ps(`$s=New-Object -ComObject WScript.Shell; foreach($d in 'Desktop','Programs'){ $l=$s.CreateShortcut((Join-Path ([Environment]::GetFolderPath($d)) 'Print Bench.lnk')); $l.TargetPath=$env:PB_EXE; $l.WorkingDirectory=Split-Path $env:PB_EXE; $l.Save() }`, "PB_EXE="+dst) != nil {
+		alert("Installed, but the shortcuts couldn't be made. The app is in:\n" + dst)
+	}
+	for _, kv := range [][2]string{{"DisplayName", "Print Bench"}, {"DisplayVersion", version}, {"DisplayIcon", dst}, {"UninstallString", `"` + dst + `" --uninstall`}, {"InstallLocation", installDir()}} {
+		r := exec.Command("reg", "add", uninstallKey, "/v", kv[0], "/d", kv[1], "/f")
+		hide(r)
+		r.Run()
+	}
+	exec.Command(dst).Start()
+	return true
+}
+
+func relaunch(exe string, env ...string) error {
+	c := exec.Command(exe, "--portable")
+	c.Env = append(os.Environ(), env...)
+	return c.Start()
+}
+
+// stampVersion keeps the version shown in Windows' list of apps current.
+func stampVersion() {
+	self, _ := os.Executable()
+	if !samePath(self, filepath.Join(installDir(), "Print Bench.exe")) {
+		return
+	}
+	r := exec.Command("reg", "add", uninstallKey, "/v", "DisplayVersion", "/d", version, "/f")
+	hide(r)
+	r.Run()
+}
+
+func samePath(a, b string) bool {
+	x, e1 := os.Stat(a)
+	y, e2 := os.Stat(b)
+	return e1 == nil && e2 == nil && os.SameFile(x, y)
+}

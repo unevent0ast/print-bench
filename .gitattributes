@@ -1,0 +1,5 @@
+*.syso binary
+*.exe binary
+*.ico binary
+*.png binary
+* text=auto eol=lf

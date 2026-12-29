@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Print Bench</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header id="bar">
+  <strong>Print Bench</strong>
+  <div id="printer" role="status"></div>
+  <button id="update" class="main" hidden></button>
+  <button id="openProfiles" class="quiet">Profiles</button>
+  <button id="openMove" class="quiet">Move to another PC</button>
+  <button id="openSetup" class="quiet">Setup</button>
+</header>
+<nav id="side" aria-label="Projects"></nav>
+<main id="stage">
+  <div id="view"></div>
+  <div id="empty"></div>
+  <div id="tools"></div>
+  <div id="layers" hidden><label for="layer">Layers</label><input id="layer" type="range" min="1" step="1"><output id="layerOut"></output></div>
+</main>
+<aside id="panel" aria-label="Version"></aside>
+<dialog id="dlg"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<input id="file" type="file" accept=".stl,.3mf,.obj,.step,.stp,.gcode,.gco,.printbench" hidden>
+<input id="bundle" type="file" accept=".printbench" hidden>
+<input id="photo" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+<script type="module" src="app.js"></script>
+</body>
+</html>
