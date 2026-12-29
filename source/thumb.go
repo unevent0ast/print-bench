@@ -14,10 +14,11 @@ import (
 const thumbW, thumbH = 140, 110 // the size the Adventurer 5M profile asks for
 
 // renderThumb draws the model from the front right, on a clear background.
-func renderThumb(ts []Tri) *image.NRGBA {
-	const ss = 4
+func renderThumb(ts []Tri) *image.NRGBA { return renderView(ts, -35, 32, thumbW, thumbH, 4) }
+
+func renderView(ts []Tri, az, el float64, thumbW, thumbH, ss int) *image.NRGBA {
 	w, h := thumbW*ss, thumbH*ss
-	az, el := -35*math.Pi/180, 32*math.Pi/180
+	az, el = az*math.Pi/180, el*math.Pi/180
 	ca, sa, ce, se := math.Cos(az), math.Sin(az), math.Cos(el), math.Sin(el)
 	proj := func(x, y, z float64) [3]float64 {
 		x, y = x*ca-y*sa, x*sa+y*ca
@@ -91,7 +92,7 @@ func renderThumb(ts []Tri) *image.NRGBA {
 			}
 			if n > 0 {
 				l /= n
-				img.SetNRGBA(x, y, color.NRGBA{uint8(250 * l), uint8(200 * l), uint8(52 * l), uint8(255 * n / (ss * ss))})
+				img.SetNRGBA(x, y, color.NRGBA{uint8(250 * l), uint8(200 * l), uint8(52 * l), uint8(255 * n / float64(ss*ss))})
 			}
 		}
 	}

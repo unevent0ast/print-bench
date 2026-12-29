@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
+	"mime"
 	"net"
 	"net/http"
 	"os"
@@ -18,7 +20,7 @@ import (
 	"time"
 )
 
-const version = "1.3.0"
+const version = "1.4.0"
 
 //go:embed web
 var webFS embed.FS
@@ -41,6 +43,8 @@ type App struct {
 	sending sync.Mutex // one print at a time
 	cfg     Config
 	store   Store
+	desk    Desk
+	warm    atomic.Int64
 	idle    atomic.Int32
 	busy    atomic.Int32
 	quit    chan struct{}
@@ -429,6 +433,12 @@ func (a *App) routes(mux *http.ServeMux) {
 		if q.Transform.Scale < 1 || q.Transform.Scale > 10000 {
 			return nil, bad("scale must be between 1%% and 10000%%")
 		}
+		if q.Transform.Copies < 0 || q.Transform.Copies > 400 {
+			return nil, bad("copies can go from 1 to 400")
+		}
+		if q.Transform.Copies == 1 {
+			q.Transform.Copies = 0
+		}
 		return a.setCombo(r.PathValue("id"), num(r), q.Combo, q.Transform)
 	}))
 	mux.HandleFunc("GET /api/project/{id}/{n}/model.stl", func(w http.ResponseWriter, r *http.Request) {
@@ -492,7 +502,7 @@ func (a *App) routes(mux *http.ServeMux) {
 			tmp.Close()
 			defer os.Remove(tmp.Name())
 			model = tmp.Name()
-			if err := writeSTL(model, v.Transform.apply(t)); err != nil {
+			if err := layoutTo(model, l, v, t); err != nil {
 				return nil, err
 			}
 		}
@@ -562,7 +572,7 @@ func (a *App) routes(mux *http.ServeMux) {
 			if !st.OK {
 				return nil, bad("%s. Nothing was sent", st.Error)
 			}
-			if st.State == "completed" || st.State == "cancel" || st.State == "cancelled" {
+			if st.State != "ready" && st.State != "error" && idleState(st.State) {
 				if err := pr.ClearPlatform(); err != nil {
 					return nil, bad("the printer still shows the last job. Clear it on the touchscreen, then try again")
 				}
@@ -580,7 +590,15 @@ func (a *App) routes(mux *http.ServeMux) {
 			return nil, httpErr{502, err.Error()}
 		}
 		return a.edit(p.ID, v.N, func(_ *Project, x *Version) error {
-			x.Prints = append(x.Prints, PrintLog{now(), name, q.Start})
+			l := PrintLog{Time: now(), File: name, Started: q.Start, ID: token(6), At: time.Now().Unix()}
+			if q.Start {
+				l.Grams = grams(x)
+				if k, ok := a.cfg.Prices[x.Info.Filament]; ok {
+					l.Cost = math.Round(l.Grams*k*10) / 10000
+				}
+				a.began(p, x, &l)
+			}
+			x.Prints = append(x.Prints, l)
 			return nil
 		})
 	}))
@@ -785,6 +803,9 @@ func (a *App) routes(mux *http.ServeMux) {
 		return Dict{"ok": true}, openFolder(a.store.dir(p.ID))
 	}))
 	a.manageRoutes(mux, num)
+	a.geometryRoutes(mux, num)
+	a.workRoutes(mux, num)
+	a.designRoutes(mux, num)
 	mux.HandleFunc("POST /api/bye", a.api(func(r *http.Request) (any, error) { a.idle.Store(58); return Dict{}, nil }))
 	mux.HandleFunc("POST /api/quit", a.api(func(r *http.Request) (any, error) {
 		if a.busy.Load() > 1 {
@@ -795,13 +816,25 @@ func (a *App) routes(mux *http.ServeMux) {
 	}))
 }
 
+func layoutTo(path string, l *Library, v *Version, t []Tri) error {
+	_, p, _, err := l.combo(v.Combo)
+	if err != nil {
+		return bad("%s", err.Error())
+	}
+	t, err = layout(v.Transform.apply(t), v.Transform.Copies, brimGap(p))
+	if err != nil {
+		return bad("%s", err.Error())
+	}
+	return writeSTL(path, t)
+}
+
 func (a *App) guard(tok, host string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "no-referrer")
-		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-ancestors 'none'")
+		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' blob: data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; frame-ancestors 'none'")
 		if r.Host != host {
 			http.Error(w, "forbidden", 403)
 			return
@@ -883,6 +916,9 @@ func main() {
 	if b, err := os.ReadFile(a.cfgPath()); err == nil {
 		json.Unmarshal(b, &a.cfg)
 	}
+	a.loadDesk()
+	go a.follow()
+	time.AfterFunc(20*time.Second, a.backup)
 	left, _ := filepath.Glob(filepath.Join(dataDir(), "import*"))
 	for _, d := range left {
 		os.RemoveAll(d)
@@ -913,6 +949,10 @@ func main() {
 	mux := http.NewServeMux()
 	a.routes(mux)
 	a.updateRoutes(mux, tok, host)
+	// Some PCs have the wrong type registered for these, which would leave the window blank.
+	for e, t := range map[string]string{".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".wasm": "application/wasm", ".json": "application/json", ".html": "text/html; charset=utf-8"} {
+		mime.AddExtensionType(e, t)
+	}
 	sub, _ := fs.Sub(webFS, "web")
 	mux.Handle("GET /", http.FileServerFS(sub))
 	writeFile(runFile(), running{host, tok, os.Getpid()}, 0o600)
@@ -934,7 +974,12 @@ func main() {
 			return
 		case <-time.After(5 * time.Second):
 			// Closes about 10 seconds after the window does, or after 5 minutes without one.
-			if a.busy.Load() == 0 && a.idle.Add(1) > 60 {
+			a.mu.Lock()
+			on := a.desk.Active != nil // stay in the background until the print ends
+			a.mu.Unlock()
+			if on {
+				a.idle.Store(0)
+			} else if a.busy.Load() == 0 && a.idle.Add(1) > 60 {
 				return
 			}
 		}

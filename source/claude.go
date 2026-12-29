@@ -86,31 +86,32 @@ func claudeState() string {
 	return "ready"
 }
 
-func askClaude(dir, prompt string, photos bool) (*Advice, error) {
+// runClaude asks once, through the person's own Claude Code sign-in, and returns the structured answer.
+func runClaude(dir, system, schema, prompt string, read bool, limit time.Duration) (json.RawMessage, error) {
 	exe := findClaude()
 	if exe == "" {
 		return nil, errors.New("Claude Code isn't installed on this computer. Setup shows how to add it")
 	}
 	sys := filepath.Join(dir, "claude-instructions.txt")
-	if err := os.WriteFile(sys, []byte(adviceSystem), 0o644); err != nil {
+	if err := os.WriteFile(sys, []byte(system), 0o644); err != nil {
 		return nil, err
 	}
 	defer os.Remove(sys)
 	tools := ""
-	if photos {
+	if read {
 		tools = "Read"
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, exe, "-p", "--output-format", "json", "--json-schema", adviceSchema, "--system-prompt-file", sys,
-		"--tools", tools, "--safe-mode", "--strict-mcp-config", "--no-session-persistence", "--max-turns", "12")
+	cmd := exec.CommandContext(ctx, exe, "-p", "--output-format", "json", "--json-schema", schema, "--system-prompt-file", sys,
+		"--tools", tools, "--safe-mode", "--strict-mcp-config", "--no-session-persistence", "--max-turns", "16")
 	cmd.Dir, cmd.Env, cmd.Stdin = dir, claudeEnv(), strings.NewReader(prompt)
 	hide(cmd)
 	var so, se bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &so, &se
 	err := cmd.Run()
 	if ctx.Err() != nil {
-		return nil, errors.New("Claude took more than 5 minutes, so the request was stopped")
+		return nil, fmt.Errorf("Claude took more than %.0f minutes, so the request was stopped", limit.Minutes())
 	}
 	var r struct {
 		IsError bool            `json:"is_error"`
@@ -128,10 +129,18 @@ func askClaude(dir, prompt string, photos bool) (*Advice, error) {
 		if strings.Contains(strings.ToLower(r.Result), "login") {
 			return nil, errors.New("Claude Code isn't signed in. Use Sign in to Claude in Setup")
 		}
-		return nil, fmt.Errorf("Claude couldn't answer: %s", orDefault(r.Result, "no suggestion came back"))
+		return nil, fmt.Errorf("Claude couldn't answer: %s", orDefault(r.Result, "nothing came back"))
+	}
+	return r.Out, nil
+}
+
+func askClaude(dir, prompt string, photos bool) (*Advice, error) {
+	out, err := runClaude(dir, adviceSystem, adviceSchema, prompt, photos, 5*time.Minute)
+	if err != nil {
+		return nil, err
 	}
 	a := &Advice{}
-	if err := json.Unmarshal(r.Out, a); err != nil {
+	if json.Unmarshal(out, a) != nil {
 		return nil, errors.New("Claude's answer couldn't be read. Try asking again")
 	}
 	return a, nil

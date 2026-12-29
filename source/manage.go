@@ -452,8 +452,11 @@ func (a *App) branch(p *Project, v *Version) (*Version, error) {
 	if err := os.MkdirAll(dst, 0o755); err != nil {
 		return nil, err
 	}
-	for _, f := range []string{"original." + v.Type, "model.stl"} {
+	for _, f := range []string{"original." + v.Type, "model.stl", "base.stl"} {
 		b, err := os.ReadFile(filepath.Join(src, f))
+		if f == "base.stl" && err != nil {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -605,6 +608,7 @@ type bundleInfo struct {
 	Picks  []Pick             `json:"picks"`
 	Groups []string           `json:"groups"`
 	Prices map[string]float64 `json:"prices"`
+	Spools []Spool            `json:"spools"`
 	Last   Combo              `json:"last"`
 }
 
@@ -638,6 +642,11 @@ func (a *App) export(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/octet-stream")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+bundleExt+`"`)
+	a.bundle(w, l, ps, need, one, false)
+}
+
+// bundle writes everything a file for another computer holds. Callers hold a.mu.
+func (a *App) bundle(w io.Writer, l *Library, ps []*Project, need map[string]bool, one string, light bool) error {
 	z := zip.NewWriter(w)
 	put := func(n string, b []byte) {
 		if f, err := z.Create(n); err == nil {
@@ -648,6 +657,7 @@ func (a *App) export(w http.ResponseWriter, r *http.Request) {
 	bi.Format, bi.App, bi.Made = 1, version, now()
 	if one == "" {
 		bi.Printer.IP, bi.Printer.Serial, bi.Picks, bi.Last, bi.Groups, bi.Prices = a.cfg.IP, a.cfg.Serial, a.cfg.Picks, a.cfg.Last, a.cfg.Groups, a.cfg.Prices
+		bi.Spools = a.desk.Spools
 	}
 	b, _ := json.MarshalIndent(bi, "", " ")
 	put("bundle.json", b)
@@ -685,16 +695,58 @@ func (a *App) export(w http.ResponseWriter, r *http.Request) {
 		for _, v := range p.Versions {
 			es, _ := os.ReadDir(a.store.vdir(p, v))
 			for _, e := range es {
-				if b, err := os.ReadFile(filepath.Join(a.store.vdir(p, v), e.Name())); err == nil && bundleFile.MatchString(e.Name()) {
+				if b, err := os.ReadFile(filepath.Join(a.store.vdir(p, v), e.Name())); err == nil && bundleFile.MatchString(e.Name()) && !(light && e.Name() == "print.gcode") {
 					put(fmt.Sprintf("projects/%s/v%d/%s", p.ID, v.N, e.Name()), b)
 				}
 			}
 		}
 	}
-	z.Close()
+	return z.Close()
 }
 
-var bundleFile = regexp.MustCompile(`^(original\.(stl|obj|step|3mf)|model\.stl|print\.gcode|photo-[0-9a-f]{8}\.(jpg|png|webp))$`)
+// backup keeps a weekly copy of everything but the sliced files, which can be made again.
+func (a *App) backup() {
+	dir := filepath.Join(dataDir(), "backups")
+	old, _ := filepath.Glob(filepath.Join(dir, "*"+bundleExt))
+	sort.Strings(old)
+	if len(old) > 0 {
+		if st, err := os.Stat(old[len(old)-1]); err == nil && time.Since(st.ModTime()) < 7*24*time.Hour {
+			return
+		}
+	}
+	l, err := a.library()
+	if err != nil {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	ps := a.store.All()
+	if len(ps) == 0 || os.MkdirAll(dir, 0o755) != nil {
+		return
+	}
+	path := filepath.Join(dir, "Backup "+time.Now().Format("2006-01-02")+bundleExt)
+	f, err := os.Create(path + ".tmp")
+	if err != nil {
+		return
+	}
+	err = a.bundle(f, l, ps, nil, "", true)
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	if err != nil {
+		os.Remove(path + ".tmp")
+		return
+	}
+	os.Rename(path+".tmp", path)
+	for len(old) > 3 {
+		os.Remove(old[0])
+		old = old[1:]
+	}
+}
+
+var hexColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+
+var bundleFile = regexp.MustCompile(`^(original\.(stl|obj|step|3mf)|model\.stl|base\.stl|print\.gcode|photo-[0-9a-f]{8}\.(jpg|png|webp))$`)
 
 type merged struct {
 	Projects int      `json:"projects"`
@@ -930,6 +982,23 @@ func (a *App) merge(path string) (*merged, error) {
 		}
 	}
 	a.cfg.Groups = allGroups(append(a.cfg.Groups, bi.Groups...), nil)
+	a.editDeskLocked(func(d *Desk) error {
+		for _, s := range bi.Spools {
+			at := -1
+			for i := range d.Spools {
+				if d.Spools[i].ID == s.ID {
+					at = i
+				}
+			}
+			if at < 0 && s.ID != "" && s.Full > 0 {
+				s.Loaded = s.Loaded && d.loaded("") == nil
+				d.Spools = append(d.Spools, s)
+			} else if at >= 0 && s.Left < d.Spools[at].Left {
+				d.Spools[at].Left = s.Left // the lower figure has seen more prints
+			}
+		}
+		return nil
+	})
 	for m, v := range bi.Prices {
 		if _, ok := a.cfg.Prices[m]; !ok && goodPrice(m, v) {
 			a.setPrice(m, v)
@@ -1170,6 +1239,11 @@ func (a *App) manageRoutes(mux *http.ServeMux, num func(*http.Request) int) {
 		a.setPrice(q.Material, q.PerKg)
 		return a.cfg.Prices, writeFile(a.cfgPath(), a.cfg, 0o600)
 	}))
+	mux.HandleFunc("POST /api/backups", a.api(func(r *http.Request) (any, error) {
+		d := filepath.Join(dataDir(), "backups")
+		os.MkdirAll(d, 0o755)
+		return Dict{"ok": true}, openFolder(d)
+	}))
 	mux.HandleFunc("GET /api/export", a.export)
 	mux.HandleFunc("GET /api/installer", func(w http.ResponseWriter, r *http.Request) {
 		self, err := os.Executable()
@@ -1218,7 +1292,7 @@ func (a *App) names(l *Library, p *Project, v *Version, cs []Change, tag string)
 func (a *App) setCombo(id string, n int, c Combo, t Transform) (any, error) {
 	out, err := a.edit(id, n, func(p *Project, v *Version) error {
 		if v.Type == "3mf" {
-			t = Transform{Scale: 100}
+			t = Transform{Scale: 100, Copies: 0}
 		}
 		if c == v.Combo && t == v.Transform {
 			return nil

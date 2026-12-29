@@ -15,10 +15,11 @@ import (
 type Tri [9]float32
 
 type Transform struct {
-	RX    float64 `json:"rx"`
-	RY    float64 `json:"ry"`
-	RZ    float64 `json:"rz"`
-	Scale float64 `json:"scale"` // percent
+	RX     float64 `json:"rx"`
+	RY     float64 `json:"ry"`
+	RZ     float64 `json:"rz"`
+	Scale  float64 `json:"scale"`            // percent
+	Copies int     `json:"copies,omitempty"` // 0 or 1 means one
 }
 
 func readSTL(path string) ([]Tri, error) {

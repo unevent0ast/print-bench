@@ -24,9 +24,16 @@ type Feedback struct {
 }
 
 type PrintLog struct {
-	Time    string `json:"time"`
-	File    string `json:"file"`
-	Started bool   `json:"started"`
+	Time    string  `json:"time"`
+	File    string  `json:"file"`
+	Started bool    `json:"started"`
+	ID      string  `json:"id,omitempty"`
+	At      int64   `json:"at,omitempty"`
+	Outcome string  `json:"outcome,omitempty"` // done, stopped, never, unknown, or empty while it runs
+	Secs    int64   `json:"secs,omitempty"`
+	Grams   float64 `json:"grams,omitempty"`
+	Cost    float64 `json:"cost,omitempty"`
+	Spool   string  `json:"spool,omitempty"`
 }
 
 type Version struct {
@@ -47,6 +54,7 @@ type Version struct {
 	Prints    []PrintLog `json:"prints"`
 	Feedback  *Feedback  `json:"feedback"`
 	Advice    []Advice   `json:"advice"`
+	Design    *Design    `json:"design,omitempty"` // set when the shape was made in the app
 }
 
 type Project struct {

@@ -20,6 +20,7 @@ func findOrca() string                 { return os.Getenv("PB_ORCA_EXE") }
 func openWindow(u string)              { fmt.Println(u) }
 func openSignIn(string) error          { return nil }
 func openFolder(string) error          { return nil }
+func notify(t, x string)               { fmt.Println("NOTIFY", x) }
 func stampVersion()                    {}
 func relaunch(exe string, env ...string) error {
 	c := exec.Command(exe)

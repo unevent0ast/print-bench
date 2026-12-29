@@ -1,10 +1,14 @@
 {
- "version": "1.3.0",
+ "version": "1.4.0",
  "file": "Print Bench.exe",
- "sha256": "93a667578299fc5ac90f57bd6990e7d29d91c8836b3ed571faad60618fae23ab",
- "size": 9546752,
+ "sha256": "f264b25f390aca8277da1ff8019e5603339bf2b956b1e2e30d49b2dc45c4886b",
+ "size": 10547712,
  "notes": [
-  "Spool weight in g, kg or lb",
-  "One-click updates"
+  "Design parts in the app: describe one to Claude, reshape a model you have, or start from a ready-made part",
+  "Copies, fill the plate, best side down, and a warning when a shape needs supports",
+  "Spools: track what's left and get warned before you run out",
+  "Print tracking, with an alert when a print ends, even with the window closed",
+  "Queue, print history with a spreadsheet export, preheat, light and speed controls",
+  "Weekly backups and file search"
  ]
 }

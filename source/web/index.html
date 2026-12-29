@@ -12,15 +12,14 @@
   <strong>Print Bench</strong>
   <div id="printer" role="status"></div>
   <button id="update" class="main" hidden></button>
-  <button id="openProfiles" class="quiet">Profiles</button>
-  <button id="openMove" class="quiet">Move to another PC</button>
-  <button id="openSetup" class="quiet">Setup</button>
 </header>
-<nav id="side" aria-label="Projects"></nav>
+<div id="left"><nav id="side" aria-label="Projects"></nav>
+<div id="foot"><button id="openQueue">Queue</button><button id="openSpools">Spools</button><button id="openHistory">History</button><button id="openProfiles">Profiles</button><button id="openMove">Move to another PC</button><button id="openSetup">Setup</button></div></div>
 <main id="stage">
   <div id="view"></div>
   <div id="empty"></div>
   <div id="tools"></div>
+  <div id="note" role="status" hidden></div>
   <div id="layers" hidden><label for="layer">Layers</label><input id="layer" type="range" min="1" step="1"><output id="layerOut"></output></div>
 </main>
 <aside id="panel" aria-label="Version"></aside>
