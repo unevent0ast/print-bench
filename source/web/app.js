@@ -345,19 +345,20 @@ async function enterShow(k){
   try{const r=await fetch('/api/'+url('print.gcode'));if(!r.ok)throw Error("The print file couldn't be loaded.");const text=await r.text();if(k!==seq)return;await new Promise(f=>setTimeout(f,30));
     const tl=timeline(text,secs(ver.info.time));if(k!==seq)return;const f=followed(),live=f&&f.p.id===P.id&&f.v.n===ver.n;
     const used=desk.spools.find(x=>x.loaded&&!x.gone);R3.show(true);R3.load(tl,{color:used?.color});
-    show={tl,live,t:0,play:!live,speed:Math.max(1,[1,5,20,60,200,600].reduce((a,b)=>Math.abs(tl.total/b-60)<Math.abs(tl.total/a-60)?b:a)),spool:used?used.left/used.full:.7,close:false,raf:0,was:performance.now(),follow:new Follow(tl)};
-    if(live)show.follow.report(st,performance.now());R3.look(false);bar3();tick(performance.now())}
+    show={tl,live,t:0,play:!live,speed:Math.max(1,[1,5,20,60,200,600].reduce((a,b)=>Math.abs(tl.total/b-60)<Math.abs(tl.total/a-60)?b:a)),spool:used?used.left/used.full:.7,view:'whole',raf:0,was:performance.now(),follow:new Follow(tl)};
+    if(live)show.follow.report(st,performance.now());R3.look('whole');bar3();tick(performance.now())}
   catch(e){if(k===seq){fail(e);mode='path';view()}}}
-function bar3(){const s=show;if(!s)return;const box=$('#show'),cam=el('button',{onclick:()=>{s.close=!s.close;R3.look(s.close);cam.textContent=s.close?'Whole printer':'Close-up'}},s.close?'Whole printer':'Close-up');s.out=el('span.num');
+function bar3(){const s=show;if(!s)return;const box=$('#show'),cam=el('select',{'aria-label':'View',onchange:e=>{s.view=e.target.value;R3.look(s.view)}},[['whole','Whole printer'],['close','Close-up'],['follow','Follow nozzle']].map(([v,l])=>el('option',{value:v,selected:v===s.view},l)));s.out=el('span.num');
   if(s.live){box.replaceChildren(el('span.live',{},'Live'),s.out,cam,el('button',{title:'Play it at any speed instead',onclick:()=>{s.live=false;s.t=s.follow.t;s.play=true;bar3()}},'Simulate'),el('span.small.hint',{},'The layer comes from your printer. The movement inside each layer is worked out from the file.'));return}
   s.play_=el('button',{onclick:()=>{if(!s.play&&s.t>=s.tl.total)s.t=0;s.play=!s.play;s.play_.textContent=s.play?'Pause':'Play'}},s.play?'Pause':'Play');s.range=el('input',{type:'range',min:0,max:1000,step:1,value:0,'aria-label':'Point in the print',oninput:e=>{s.t=e.target.value/1000*s.tl.total}});
   const f=followed(),mine=f&&f.p.id===P.id&&f.v.n===ver.n;
   box.replaceChildren(...[el('span.muted',{},'Simulation'),s.play_,s.range,el('select',{'aria-label':'Speed',onchange:e=>s.speed=+e.target.value},[1,5,20,60,200,600].map(x=>el('option',{value:x,selected:x===s.speed},x+'x'))),s.out,cam,mine&&el('button.main',{onclick:()=>{s.live=true;s.follow=new Follow(s.tl);s.follow.report(st,performance.now());bar3()}},'Go live')].filter(Boolean))}
-function tick(now){const s=show;if(!s)return;const dt=Math.min(.25,(now-s.was)/1000);s.was=now;const tl=s.tl,N=tl.layers.length;let o;
+function tick(now){const s=show;if(!s)return;const dt=Math.min(.25,(now-s.was)/1000);s.slow=(s.slow||0)*.95+(now-s.was)*.05;if(s.slow>70&&!s.eased){s.eased=true;R3.ease()}s.was=now;const tl=s.tl,N=tl.layers.length;let o;
   if(s.live){const t=s.follow.step(dt);s.t=t;const run=st?.ok&&(st.state==='printing'||/^paus/.test(st.state)||st.state==='completed'),L=st?.layers>0&&st.layer>0?st.layer:layerAt(tl,t),all=st?.layers>0?st.layers:N;
     const word=!st?.ok?'Lost contact with the printer':st.state==='completed'?'Finished':/^paus/.test(st.state)?'Paused':st.state==='printing'?`Layer ${L} of ${all}`:st.state==='heating'?`Heating: nozzle ${Math.round(st.nozzle)}°C, plate ${Math.round(st.bed)}°C`:'Getting ready';
     const eta=st?.ok&&st.state==='printing'&&st.left>0?`, done about ${new Date(Date.now()+st.left*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}`:'';s.out.textContent=word+(run&&st.state!=='completed'?`, ${Math.round((st.progress||0)*100)}%`:'')+eta;
     o={active:run||t>0,still:st?.state!=='printing',nozzle:st?.nozzle,light:st?.light,title:word.split(':')[0],line:st?.left>0?dur(st.left)+' left':P.name,share:st?.progress}}
   else{if(s.play){s.t+=dt*s.speed;if(s.t>=tl.total){s.t=tl.total;s.play=false;s.play_.textContent='Play again'}}
     if(document.activeElement!==s.range||s.play)s.range.value=s.t/tl.total*1000;const L=layerAt(tl,s.t);s.out.textContent=`${clock(s.t)} of ${clock(tl.total)}, layer ${L} of ${N}`;o={still:!s.play,light:true,title:`Layer ${L} of ${N}`,line:P?.name||'',share:s.t/tl.total}}
-  R3.place(s.t,{...o,spool:s.spool});s.raf=requestAnimationFrame(tick)}
+  // Nothing to redraw while it's paused and nobody is turning the view.
+  const touched=R3.touched();if(touched||!o.still||s.t!==s.shown||now-(s.drew||0)>700){R3.place(s.t,{...o,spool:s.spool});s.shown=s.t;s.drew=now}s.raf=requestAnimationFrame(tick)}

@@ -1,10 +1,11 @@
 {
- "version": "1.5.0",
+ "version": "1.5.1",
  "file": "Print Bench.exe",
- "sha256": "31b41760f8b12726c9e93c8dcd3035c243b29f6bbab1631bbb031e84c19838e3",
- "size": 10569728,
+ "sha256": "fdd2a9b51525b766cff11a24dce51410437326af349845f745191597b527566a",
+ "size": 10573312,
  "notes": [
-  "Watch your print live: a 3D printer on screen that follows the real one, layer by layer",
-  "Simulate any sliced file at up to 600x before you print it"
+  "Big plates are properly shaded in the printer view, so you can tell parts and layers apart",
+  "The print head turns to glass in close-up, and Follow nozzle rides along with it",
+  "New since 1.4: watch prints live on a 3D printer, or simulate any sliced file"
  ]
 }

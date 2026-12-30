@@ -2,7 +2,7 @@ import * as T from './three.module.min.js';
 import {OrbitControls} from './OrbitControls.js';
 
 const box=document.getElementById('view');
-let R,scene,cam,ctl,floor,busy=false,obj=null,toolpath=null;
+let R,scene,cam,ctl,floor,busy=false,moved=false,obj=null,toolpath=null;
 
 export function start(){
   try{R=new T.WebGLRenderer({antialias:true,alpha:true})}catch{return false}
@@ -13,13 +13,13 @@ export function start(){
   const d=new T.DirectionalLight(0xffffff,2.2);d.position.set(-120,-200,300);scene.add(d);
   const plate=new T.Mesh(new T.BoxGeometry(220,220,2),new T.MeshStandardMaterial({color:0x3b4e56,roughness:.9}));plate.position.z=-1.06;floor=new T.Group();floor.add(plate);scene.add(floor);
   const g=new T.GridHelper(220,22,0x70868f,0x4d626b);g.rotation.x=Math.PI/2;floor.add(g);
-  ctl=new OrbitControls(cam,R.domElement);ctl.target.set(0,0,15);ctl.maxPolarAngle=Math.PI*.95;ctl.addEventListener('change',()=>busy||draw());
+  ctl=new OrbitControls(cam,R.domElement);ctl.target.set(0,0,15);ctl.maxPolarAngle=Math.PI*.95;ctl.addEventListener('change',()=>{busy?moved=true:draw()});
   new ResizeObserver(size).observe(box);size();return true;
 }
 function size(){const w=box.clientWidth,h=box.clientHeight;if(!w||!h)return;R.setSize(w,h);cam.aspect=w/h;cam.updateProjectionMatrix();draw()}
 function draw(){R&&R.render(scene,cam)}
 // What the printer view needs. While it's moving it draws every frame itself.
-export const kit=()=>({scene,bed:floor,draw,quiet:q=>{busy=q},view(to,from){ctl.target.set(...to);cam.position.set(...from);ctl.update();draw()}});
+export const kit=()=>({scene,bed:floor,draw,quiet:q=>{busy=q;moved=true},touched(){const m=moved;moved=false;return m},shift(x,y){ctl.target.x+=x;ctl.target.y+=y;cam.position.x+=x;cam.position.y+=y;ctl.update()},ease(){if(R.getPixelRatio()>1){R.setPixelRatio(1);size()}},view(to,from){ctl.target.set(...to);cam.position.set(...from);ctl.update();draw()}});
 export function clear(){for(const o of [obj,toolpath])if(o){scene.remove(o);o.traverse?.(x=>{x.geometry?.dispose();x.material?.dispose()})}obj=toolpath=null;draw()}
 function frame(r,h){const d=Math.max(70,r*3.4);const v=new T.Vector3(.5,-.95,.62).normalize().multiplyScalar(d);ctl.target.set(0,0,h/2);cam.position.copy(v.add(ctl.target));ctl.update();draw()}
 

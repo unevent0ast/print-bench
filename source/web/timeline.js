@@ -1,10 +1,10 @@
 // Reads a print file into a timeline: where the nozzle is at every moment, and which layer that is.
 export function timeline(text,seconds){
-  const X=[],Y=[],Z=[],TM=[],EX=[],SEG=[],starts=[];let x=0,y=0,z=0,f=3000,t=0,acc=5000,rel=false,erel=false,le=0,out=0,h=.2,lz=0,kind=1,count=0,i=0;const n=text.length;
-  const KIND={'Outer wall':0,'Inner wall':0,Support:2,'Support interface':2,Brim:3,Skirt:3,Custom:3};let type=3;
+  const X=[],Y=[],Z=[],TM=[],EX=[],SEG=[],starts=[],LAY=[];let x=0,y=0,z=0,f=3000,t=0,acc=5000,rel=false,erel=false,le=0,out=0,h=.2,lz=0,kind=1,count=0,i=0;const n=text.length;
+  const KIND={'Outer wall':0,'Overhang wall':0,'Top surface':4,Ironing:4,'Bottom surface':0,Bridge:0,'Inner wall':1,Support:2,'Support interface':2,Brim:3,Skirt:3,Custom:3};let type=3;
   X.push(0);Y.push(0);Z.push(0);TM.push(0);EX.push(0);
   while(i<n){let j=text.indexOf('\n',i);if(j<0)j=n;const l=text.slice(i,j);i=j+1;const c=l.charCodeAt(0);
-    if(c===59){if(l.startsWith(';TYPE:'))type=KIND[l.slice(6).trim()]??1;else if(l.startsWith(';LAYER_CHANGE'))starts.push(t);else if(l.startsWith(';Z:')){const v=parseFloat(l.slice(3));if(v>lz)h=v-lz;lz=v}continue}
+    if(c===59){if(l.startsWith(';TYPE:'))type=KIND[l.slice(6).trim()]??1;else if(l.startsWith(';LAYER_CHANGE')){starts.push(t);LAY.push(count)}else if(l.startsWith(';Z:')){const v=parseFloat(l.slice(3));if(v>lz)h=v-lz;lz=v}continue}
     if(c===77){if(l.startsWith('M83'))erel=true;else if(l.startsWith('M82'))erel=false;else if(l.startsWith('M204')){const m=/[SP](\d+)/.exec(l);if(m&&+m[1]>0)acc=+m[1]}continue}
     if(c===83){const m=/ACCEL=(\d+)/.exec(l);if(m&&+m[1]>0)acc=+m[1];continue}
     if(c!==71)continue;
@@ -16,8 +16,16 @@ export function timeline(text,seconds){
     let de=0;if(e!==null){de=erel?e:e-le;if(!erel)le=e}
     const d=Math.hypot(nx-x,ny-y,nz-z),v=f/60;t+=d>0?Math.max(d/v,2*Math.sqrt(d/acc)):Math.abs(de)/v;if(de>0)out+=de;
     if(d>0){if(de>0&&(nx!==x||ny!==y)){SEG.push(x,y,nx,ny,nz,h,type);count++}X.push(nx);Y.push(ny);Z.push(nz);TM.push(t);EX.push(count);x=nx;y=ny;z=nz}}
-  const k=seconds>0&&t>0?seconds/t:1,time=Float64Array.from(TM,v=>v*k),layers=starts.map(v=>v*k);
-  return{x:Float32Array.from(X),y:Float32Array.from(Y),z:Float32Array.from(Z),time,count:Uint32Array.from(EX),seg:Float32Array.from(SEG),layers,total:t*k,filament:out}}
+  LAY.push(count);const k=seconds>0&&t>0?seconds/t:1,time=Float64Array.from(TM,v=>v*k),layers=starts.map(v=>v*k);
+  return{x:Float32Array.from(X),y:Float32Array.from(Y),z:Float32Array.from(Z),time,count:Uint32Array.from(EX),seg:Float32Array.from(SEG),layers,first:Uint32Array.from(LAY),total:t*k,filament:out}}
+
+// Joins runs of tiny, nearly straight pieces, so a big plate can be drawn as solid lines.
+export function strokes(tl){
+  const s=tl.seg,n=s.length/7,A=[],from=[],to=[],near=n>5e5?.09:.04;let i=0;
+  while(i<n){const a=i*7,k=s[a+6],z=s[a+4];let j=i,ex=s[a+2],ey=s[a+3];const dx=ex-s[a],dy=ey-s[a+1],l=Math.hypot(dx,dy)||1,ux=dx/l,uy=dy/l;
+    while(j+1<n){const b=(j+1)*7;if(s[b+6]!==k||s[b+4]!==z||s[b]!==ex||s[b+1]!==ey)break;const px=s[b+2]-s[a],py=s[b+3]-s[a+1],along=px*ux+py*uy,off=Math.abs(px*uy-py*ux);if(off>near||along<=(ex-s[a])*ux+(ey-s[a+1])*uy||along>25)break;j++;ex=s[b+2];ey=s[b+3]}
+    A.push(s[a],s[a+1],ex,ey,z,s[a+5],k);from.push(i);to.push(j+1);i=j+1}
+  return{seg:Float32Array.from(A),from:Uint32Array.from(from),to:Uint32Array.from(to)}}
 
 export function at(tl,t){ // the move under way at time t, and how far through it is
   const a=tl.time;let lo=0,hi=a.length-1;t=Math.min(Math.max(t,0),a[hi]);while(hi-lo>1){const m=(lo+hi)>>1;a[m]<=t?lo=m:hi=m}
