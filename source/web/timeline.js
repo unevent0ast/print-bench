@@ -1,0 +1,51 @@
+// Reads a print file into a timeline: where the nozzle is at every moment, and which layer that is.
+export function timeline(text,seconds){
+  const X=[],Y=[],Z=[],TM=[],EX=[],SEG=[],starts=[];let x=0,y=0,z=0,f=3000,t=0,acc=5000,rel=false,erel=false,le=0,out=0,h=.2,lz=0,kind=1,count=0,i=0;const n=text.length;
+  const KIND={'Outer wall':0,'Inner wall':0,Support:2,'Support interface':2,Brim:3,Skirt:3,Custom:3};let type=3;
+  X.push(0);Y.push(0);Z.push(0);TM.push(0);EX.push(0);
+  while(i<n){let j=text.indexOf('\n',i);if(j<0)j=n;const l=text.slice(i,j);i=j+1;const c=l.charCodeAt(0);
+    if(c===59){if(l.startsWith(';TYPE:'))type=KIND[l.slice(6).trim()]??1;else if(l.startsWith(';LAYER_CHANGE'))starts.push(t);else if(l.startsWith(';Z:')){const v=parseFloat(l.slice(3));if(v>lz)h=v-lz;lz=v}continue}
+    if(c===77){if(l.startsWith('M83'))erel=true;else if(l.startsWith('M82'))erel=false;else if(l.startsWith('M204')){const m=/[SP](\d+)/.exec(l);if(m&&+m[1]>0)acc=+m[1]}continue}
+    if(c===83){const m=/ACCEL=(\d+)/.exec(l);if(m&&+m[1]>0)acc=+m[1];continue}
+    if(c!==71)continue;
+    if(l.startsWith('G90')){rel=false;continue}if(l.startsWith('G91')){rel=true;continue}if(l.startsWith('G92')){const m=/E(-?[\d.]+)/.exec(l);if(m)le=+m[1];continue}
+    if(l.startsWith('G4 ')){const m=/([PS])(\d+\.?\d*)/.exec(l);if(m)t+=m[1]==='P'?m[2]/1000:+m[2];continue}
+    if(!/^G[0-3]\s/.test(l))continue;
+    let nx=x,ny=y,nz=z,e=null;const q=l.indexOf(';'),s=q<0?l:l.slice(0,q);
+    for(const w of s.split(/\s+/)){const v=parseFloat(w.slice(1));if(Number.isNaN(v))continue;const k=w[0];if(k==='X')nx=rel?x+v:v;else if(k==='Y')ny=rel?y+v:v;else if(k==='Z')nz=rel?z+v:v;else if(k==='E')e=v;else if(k==='F'&&v>0)f=v}
+    let de=0;if(e!==null){de=erel?e:e-le;if(!erel)le=e}
+    const d=Math.hypot(nx-x,ny-y,nz-z),v=f/60;t+=d>0?Math.max(d/v,2*Math.sqrt(d/acc)):Math.abs(de)/v;if(de>0)out+=de;
+    if(d>0){if(de>0&&(nx!==x||ny!==y)){SEG.push(x,y,nx,ny,nz,h,type);count++}X.push(nx);Y.push(ny);Z.push(nz);TM.push(t);EX.push(count);x=nx;y=ny;z=nz}}
+  const k=seconds>0&&t>0?seconds/t:1,time=Float64Array.from(TM,v=>v*k),layers=starts.map(v=>v*k);
+  return{x:Float32Array.from(X),y:Float32Array.from(Y),z:Float32Array.from(Z),time,count:Uint32Array.from(EX),seg:Float32Array.from(SEG),layers,total:t*k,filament:out}}
+
+export function at(tl,t){ // the move under way at time t, and how far through it is
+  const a=tl.time;let lo=0,hi=a.length-1;t=Math.min(Math.max(t,0),a[hi]);while(hi-lo>1){const m=(lo+hi)>>1;a[m]<=t?lo=m:hi=m}
+  const d=a[hi]-a[lo],u=d>0?Math.min(1,(t-a[lo])/d):1,mix=k=>tl[k][lo]+(tl[k][hi]-tl[k][lo])*u;
+  return{i:lo,u,x:mix('x'),y:mix('y'),z:mix('z'),done:tl.count[lo],printing:tl.count[hi]>tl.count[lo]}}
+
+export function layerAt(tl,t){let lo=0,hi=tl.layers.length;while(lo<hi){const m=(lo+hi)>>1;tl.layers[m]<=t?lo=m+1:hi=m}return lo}
+
+// Keeps the picture in step with the real printer. The printer says which layer it's on, and this
+// moves through that layer at the pace the file predicts, waiting at its end if it gets ahead.
+export class Follow{
+  constructor(tl){this.tl=tl;this.t=0;this.goal=0;this.end=0;this.rate=1;this.moving=false;this.layer=null;this.since=0;this.first=true}
+  report(s,now){
+    const tl=this.tl,on=s.state==='printing',n=tl.layers.length;this.moving=on;
+    if(s.state==='completed'){this.goal=this.end=tl.total;this.moving=true;return}
+    if(!on&&!/^paus/.test(s.state)){if(this.first){this.t=0;this.goal=this.end=0}return}
+    const speed=(s.speed>=10?s.speed:100)/100;
+    if(s.layer>0&&s.layers>0&&n){
+      // Some firmware counts differently from the file, so go by the share of the print when the totals disagree.
+      const L=Math.min(n,Math.max(1,Math.abs(s.layers-n)<=1?s.layer:Math.round(s.layer/s.layers*n))),a=tl.layers[L-1],b=tl.layers[L]??tl.total;
+      if(this.first){this.goal=this.t=Math.min(b,Math.max(a,(s.progress||0)*tl.total))}
+      else if(L!==this.layer){if(this.layer&&L===this.layer+1&&this.since){const took=(now-this.since)/1000,plan=tl.layers[L-1]-tl.layers[L-2];if(took>3&&plan>3)this.rate=Math.min(3,Math.max(.3,this.rate*.6+plan/took*.4))}this.goal=Math.max(a,Math.min(b,this.goal))}
+      if(L!==this.layer){this.since=this.layer===null?0:now;this.layer=L}
+      this.end=b;if(this.goal<a)this.goal=a;if(this.goal>b)this.goal=b;this.speed=speed*this.rate}
+    else{const p=Math.min(1,Math.max(0,s.progress||0))*tl.total,slack=Math.max(20,tl.total*.012);if(this.first||Math.abs(this.goal-p)>slack)this.goal=p;if(this.first)this.t=p;this.end=Math.min(tl.total,p+slack);this.speed=speed}
+    this.first=false}
+  step(dt){
+    if(this.moving)this.goal=Math.min(this.end,this.goal+dt*(this.speed||1));
+    const gap=this.goal-this.t;if(Math.abs(gap)<.02)this.t=this.goal;else{const pace=this.moving?dt*(this.speed||1):0;this.t+=gap>0?Math.min(gap,Math.max(pace,gap*Math.min(1,dt*1.5))):Math.max(gap,-Math.max(pace,-gap*Math.min(1,dt*1.5)))}
+    return this.t}
+}

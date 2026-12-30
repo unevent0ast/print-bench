@@ -13,6 +13,7 @@ Needs OrcaSlicer 2.3 or newer. Asking Claude for settings also needs Claude Code
 - The app is a small Go program that serves its own window on this computer only, at an address and key that change each time it starts.
 - `source/profiles.go`, `slice.go` and `gcode.go` read OrcaSlicer's profiles, slice in the background and check the result.
 - `source/printer.go` and `work.go` talk to the printer over the local network and follow prints, spools and the queue.
+- `source/web/timeline.js` and `printer3d.js` draw the 3D printer and keep it in step with the real one.
 - `source/design.go` asks Claude for designs. A design is plain data in a small shape language, built in the page by `source/web/shapes.js`, so nothing Claude writes is run as code.
 
 ## Other people's work in it

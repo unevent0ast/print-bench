@@ -1,14 +1,10 @@
 {
- "version": "1.4.0",
+ "version": "1.5.0",
  "file": "Print Bench.exe",
- "sha256": "f264b25f390aca8277da1ff8019e5603339bf2b956b1e2e30d49b2dc45c4886b",
- "size": 10547712,
+ "sha256": "31b41760f8b12726c9e93c8dcd3035c243b29f6bbab1631bbb031e84c19838e3",
+ "size": 10569728,
  "notes": [
-  "Design parts in the app: describe one to Claude, reshape a model you have, or start from a ready-made part",
-  "Copies, fill the plate, best side down, and a warning when a shape needs supports",
-  "Spools: track what's left and get warned before you run out",
-  "Print tracking, with an alert when a print ends, even with the window closed",
-  "Queue, print history with a spreadsheet export, preheat, light and speed controls",
-  "Weekly backups and file search"
+  "Watch your print live: a 3D printer on screen that follows the real one, layer by layer",
+  "Simulate any sliced file at up to 600x before you print it"
  ]
 }

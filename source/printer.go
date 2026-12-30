@@ -34,6 +34,11 @@ type PrinterStatus struct {
 	File     string  `json:"file,omitempty"`
 	Progress float64 `json:"progress"`
 	Left     float64 `json:"left"`
+	Layer    float64 `json:"layer"`
+	Layers   float64 `json:"layers"`
+	Elapsed  float64 `json:"elapsed"`
+	Speed    float64 `json:"speed"`
+	Light    bool    `json:"light"`
 }
 
 var noProxy = &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: 5 * time.Second}).DialContext, ExpectContinueTimeout: 2 * time.Second, DisableKeepAlives: true}
@@ -116,14 +121,28 @@ func (p Printer) Status() PrinterStatus {
 			Left     float64 `json:"estimatedTime"`
 		} `json:"detail"`
 	}
-	if err := p.post("/detail", nil, &r); err != nil {
+	var raw json.RawMessage
+	if err := p.post("/detail", nil, &raw); err != nil {
 		return PrinterStatus{Error: err.Error()}
+	}
+	if json.Unmarshal(raw, &r) != nil {
+		return PrinterStatus{Error: "the printer sent a status this app doesn't understand"}
+	}
+	// The rest is nice to have. Read it loosely, so a field of an unexpected type can't hide the basics.
+	var more struct {
+		Detail map[string]any `json:"detail"`
+	}
+	json.Unmarshal(raw, &more)
+	num := func(k string) float64 {
+		v, _ := strconv.ParseFloat(str(more.Detail[k]), 64)
+		return v
 	}
 	d := r.Detail
 	if d.Status == "" {
 		return PrinterStatus{Error: "the printer didn't report its state"}
 	}
-	return PrinterStatus{OK: true, Name: d.Name, State: strings.ToLower(d.Status), Firmware: d.Firmware, Nozzle: d.RT, NozzleT: d.RTT, Bed: d.PT, BedT: d.PTT, File: d.File, Progress: d.Progress, Left: d.Left}
+	return PrinterStatus{OK: true, Name: d.Name, State: strings.ToLower(d.Status), Firmware: d.Firmware, Nozzle: d.RT, NozzleT: d.RTT, Bed: d.PT, BedT: d.PTT, File: d.File, Progress: d.Progress, Left: d.Left,
+		Layer: num("printLayer"), Layers: num("targetPrintLayer"), Elapsed: num("printDuration"), Speed: num("printSpeedAdjust"), Light: str(more.Detail["lightStatus"]) == "open"}
 }
 
 func (p Printer) Job(action string) error {

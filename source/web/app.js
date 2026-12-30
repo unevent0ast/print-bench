@@ -1,5 +1,7 @@
 import * as V from './viewer.js';
 import {templates} from './templates.js';
+import * as R3 from './printer3d.js';
+import {timeline,layerAt,Follow} from './timeline.js';
 const $=s=>document.querySelector(s);
 function el(t,a={},...k){const[tag,...c]=t.split('.');const e=document.createElement(tag||'div');if(c.length)e.className=c.join(' ');
   for(const[n,v]of Object.entries(a)){if(v==null||v===false)continue;if(n.startsWith('on'))e.addEventListener(n.slice(2),v);else if(n in e&&n!=='list')e[n]=v;else e.setAttribute(n,v===true?'':v)}
@@ -12,7 +14,7 @@ let tt;function toast(m,bad,act){const t=$('#toast');t.replaceChildren(m,act?el(
 const fail=e=>toast(e.message,true);
 async function work(btn,label,f){const old=[...btn.childNodes];btn.disabled=true;btn.replaceChildren(el('span.spin'),label);try{return await f()}catch(e){fail(e)}finally{btn.disabled=false;btn.replaceChildren(...old)}}
 
-let desk={spools:[],queue:[],alerts:true},shape=null,D=null,S={},P=null,ver=null,tab='Settings',vals=null,lists=null,edits={},st=null,mode='model',webgl=true,upTo=null,claude=null,draft='',fb=null,conf={},ticks={},names={};
+let show=null,desk={spools:[],queue:[],alerts:true},shape=null,D=null,S={},P=null,ver=null,tab='Settings',vals=null,lists=null,edits={},st=null,mode='model',webgl=true,upTo=null,claude=null,draft='',fb=null,conf={},ticks={},names={};
 const url=(x='')=>`project/${P.id}/${ver.n}/${x}`;
 const sliced=()=>ver.info&&(ver.type==='gcode'||ver.sliced===JSON.stringify([ver.combo,ver.transform]));
 const usd=v=>v>0&&v<.01?'<$0.01':'$'+v.toFixed(2);
@@ -39,7 +41,7 @@ async function boot(){
 }
 async function refresh(){S=await api('state');side();if(!P)welcome()}
 function take(p,n){P=p;const i=S.projects.findIndex(x=>x.id===p.id);if(i>=0)S.projects.splice(i,1);S.projects.unshift(p);ver=p.versions.find(v=>v.n===(n??ver?.n))||p.versions.at(-1)}
-async function open(p,n){take(p,n??p.versions.at(-1).n);D=null;shape=null;edits={};vals=lists=null;fb=null;mat=null;conf={};ticks={};names={};draft='';mode=sliced()?'path':'model';side();panel();view();await load()}
+async function open(p,n){leaveShow();take(p,n??p.versions.at(-1).n);D=null;shape=null;edits={};vals=lists=null;fb=null;mat=null;conf={};ticks={};names={};draft='';mode=sliced()?'path':'model';side();panel();view();await load()}
 async function measure(){shape=null;if(ver.type==='gcode')return;const id=P.id,n=ver.n;try{const x=await api(url('shape'));if(P?.id===id&&ver.n===n){shape=x;if(tab==='Settings')panel()}}catch{}}
 async function load(){measure();if(ver.type==='gcode')return;const c=ver.combo,id=P.id,n=ver.n;
   try{const[l,v]=await Promise.all([api('profiles?machine='+encodeURIComponent(c.machine)),api('values',c)]);if(P.id!==id||ver.n!==n)return;lists=l;vals=v}catch(e){fail(e);lists=lists||{process:[],filament:[]}}panel()}
@@ -76,8 +78,8 @@ function dropped(f){dialog('Where does this file go?',el('p',{},f.name),el('div.
 
 let seq=0;
 async function view(){
-  const k=++seq;$('#empty').replaceChildren();tools();$('#layers').hidden=true;if(!webgl)return;
-  if(ver.type==='gcode')mode='path';if(mode==='path'&&!ver.info)mode='model';
+  const k=++seq;leaveShow();if(mode==='printer'&&webgl){$('#layers').hidden=true;tools();return enterShow(k)}$('#empty').replaceChildren();tools();$('#layers').hidden=true;if(!webgl)return;
+  if(ver.type==='gcode'&&mode==='model')mode='path';if(mode==='path'&&!ver.info)mode='model';
   try{const r=await fetch('/api/'+url(mode==='path'?'print.gcode':'model.stl'));if(!r.ok)throw Error("The preview couldn't be loaded.");
     if(mode==='path'){const t=await r.text();if(k!==seq)return;const n=V.showGcode(t);const s=$('#layer');s.max=n;s.value=n;$('#layers').hidden=false;const set=()=>{$('#layerOut').textContent=`${s.value} of ${n}`;V.layer(+s.value)};s.oninput=set;set()}
     else{const b=await r.arrayBuffer();if(k!==seq)return;V.showModel(b);tools(V.transform(ver.transform,true))}}catch(e){fail(e)}}
@@ -85,10 +87,10 @@ function tools(d){
   const t=$('#tools');if(!P){t.replaceChildren();return}
   const m=(x,l)=>el('button',{'aria-pressed':String(mode===x),onclick:()=>{mode=x;view()}},l);
   const turn=(a,l)=>el('button',{title:`Turn 90° around ${l}`,onclick:()=>move({[a]:(ver.transform[a]+90)%360})},'Turn '+l);
-  t.replaceChildren(...[ver.type!=='gcode'&&m('model','Model'),ver.info&&ver.type!=='gcode'&&m('path','Print path'),
+  t.replaceChildren(...[ver.type!=='gcode'&&m('model','Model'),ver.info&&m('path','Print path'),ver.info&&webgl&&m('printer','Printer'),
     mode==='model'&&!['gcode','3mf'].includes(ver.type)&&[turn('rx','X'),turn('ry','Y'),turn('rz','Z'),el('label',{},'Scale % ',el('input',{type:'number',min:1,max:10000,step:'any',value:ver.transform.scale,onchange:e=>{const v=+e.target.value;v>=1&&v<=10000?move({scale:v}):e.target.value=ver.transform.scale}}))],
     mode==='model'&&d&&el('span.dims',{},d.map(x=>x.toFixed(1)).join(' x ')+' mm'+(ver.transform.copies>1?`, ${ver.transform.copies} copies`:''))].flat().filter(Boolean));
-  if(mode==='path'&&!sliced())t.append(el('span',{},'From the last slice. The settings have changed since.'))}
+  if(mode!=='model'&&!sliced())t.append(el('span',{},'From the last slice. The settings have changed since.'))}
 async function put(c,t){const r=await api(url('setup'),{combo:c,transform:t});return land(r)}
 // A printed version stays as it was, so the change may come back as a new version.
 function land(r){const n=ver.n,had=P.versions.length;take(r);if(r.versions.length>had){take(r,r.versions.at(-1).n);side();mode='model';fb=null;conf={};toast(`Saved as v${ver.n}, because v${n} was already printed`);return true}return false}
@@ -103,7 +105,7 @@ function panel(){
     el('label.where',{},el('span.small.muted',{},'Project'),el('select',{onchange:e=>e.target.value==='+'?newGroup(P.id):regroup(P.id,e.target.value)},el('option',{value:''},'None'),S.groups.map(g=>el('option',{value:g,selected:g===P.group},g)),el('option',{value:'+'},'New project'))),
     el('p.muted.small',{},`Version ${ver.n}, ${ver.created}. ${ver.source}`),ver.tags?.length&&el('div.chips',{},ver.tags.map(t=>el('span',{},t))),ver.note&&el('p.small',{},ver.note),
     ver.design&&el('p.small.muted',{},'Designed here'),ver.changes?.length&&el('ul.small',{style:'margin:4px 0;padding-left:18px'},ver.changes.map(c=>el('li',{},`${c.label}: ${nice(def(c),c.from||'default')} to ${nice(def(c),c.value)}`)))),
-    el('div.tabs',{role:'tablist'},['Settings','Design','Print','Results'].map(t=>el('button',{role:'tab','aria-selected':String(t===tab),onclick:()=>{const was=tab;tab=t;if(was==='Design'&&D?.stl&&t!=='Design')view();panel();if(t==='Design')showDesign();$('#panel').scrollTop=0}},t))),
+    el('div.tabs',{role:'tablist'},['Settings','Design','Print','Results'].map(t=>el('button',{role:'tab','aria-selected':String(t===tab),onclick:()=>{const was=tab;tab=t;if(t==='Design'&&mode==='printer'){mode='model';view()}else if(was==='Design'&&D?.stl&&t!=='Design')view();panel();if(t==='Design')showDesign();$('#panel').scrollTop=0}},t))),
     el('div.body',{role:'tabpanel'},{Settings:tSettings,Design:tDesign,Print:tPrint,Results:tResults}[tab]()));$('#panel').scrollTop=keep}
 function rename(){const i=el('input',{value:P.name,maxLength:100});dialog('Rename file',i,el('div.row',{},el('button.main',{},'Save name'),el('button.quiet',{type:'button',onclick:close},'Cancel')),async()=>{take(await api(`project/${P.id}/rename`,{name:i.value}));close();side();panel()})}
 
@@ -160,7 +162,7 @@ async function saveDlg(c){
   draw();try{await names()}catch(e){fail(e)}}
 function delDlg(){const last=P.versions.length===1;dialog('Delete',el('p',{},last?`${P.name} has one version, so this deletes the whole file.`:`Delete only v${ver.n}, or everything in ${P.name}?`),el('p.small.muted',{},'OrcaSlicer profiles are kept. You can delete those under Profiles.'),
   el('div.row',{},!last&&el('button.main',{type:'button',onclick:e=>work(e.currentTarget,'Deleting',async()=>{const n=ver.n,r=await api(url('delete'),{});close();await open(r.project);toast(`v${n} deleted`,false,['Undo',()=>undo(r.undo)])})},`Delete v${ver.n}`),
-    el(last?'button.main':'button',{type:'button',onclick:e=>work(e.currentTarget,'Deleting',async()=>{const n=P.name,r=await api(`project/${P.id}/delete`,{});close();P=ver=null;V.clear();tools();$('#layers').hidden=true;await refresh();toast(`${n} deleted`,false,['Undo',()=>undo(r.undo)])})},'Delete the file'),el('button.quiet',{type:'button',onclick:close},'Cancel')))}
+    el(last?'button.main':'button',{type:'button',onclick:e=>work(e.currentTarget,'Deleting',async()=>{const n=P.name,r=await api(`project/${P.id}/delete`,{});close();leaveShow();P=ver=null;V.clear();tools();$('#layers').hidden=true;await refresh();toast(`${n} deleted`,false,['Undo',()=>undo(r.undo)])})},'Delete the file'),el('button.quiet',{type:'button',onclick:close},'Cancel')))}
 async function undo(t){try{await open(await api('undo',{undo:t}))}catch(e){fail(e)}}
 
 $('#openProfiles').onclick=()=>profiles();
@@ -183,7 +185,7 @@ function moveDlg(){const link=(h,l,main)=>el('a.btn'+(main?'.main':''),{href:'/a
     el('p.small.muted',{},'The app also makes its own backup once a week and keeps the last four. To bring something back, import one of them.'),el('div.row',{},el('button.quiet',{type:'button',style:'padding-left:0',onclick:()=>api('backups',{}).catch(fail)},'Open the backups folder')),el('h3',{},'On the other PC'),el('p.small',{},'Install OrcaSlicer and Print Bench, then bring the file in. Nothing already there is overwritten.'),el('div.row',{},el('button',{type:'button',onclick:()=>{$('#bundle').value='';$('#bundle').click()}},'Import a file'),link('installer','Save the Print Bench installer')),
     el('div.row',{},el('button.quiet',{type:'button',onclick:close},'Close')))}
 $('#bundle').onchange=e=>e.target.files[0]&&bringBundle(e.target.files[0]);
-async function bringBundle(f){toast('Bringing in '+f.name);try{const r=await api('bring',f,true);P=ver=null;V.clear();tools();$('#layers').hidden=true;await refresh();
+async function bringBundle(f){toast('Bringing in '+f.name);try{const r=await api('bring',f,true);leaveShow();P=ver=null;V.clear();tools();$('#layers').hidden=true;await refresh();
   const n=(k,w)=>`${k} ${w}${k===1?'':'s'}`;dialog('Import finished',el('p',{},`Added ${n(r.projects,'file')}, ${n(r.versions,'version')}, ${n(r.profiles,'profile')} and ${n(r.setups,'setup')}.`),r.projects+r.versions+r.profiles+r.setups===0&&el('p.muted',{},'Everything in the file was already here.'),r.notes.length>0&&el('ul.small',{style:'margin:0;padding-left:18px'},r.notes.map(x=>el('li',{},x))),r.printer&&el('p',{},'Next, open Setup and type the printer\'s check code on this computer.'),el('div.row',{},r.printer&&el('button.main',{type:'button',onclick:()=>setup()},'Open Setup'),el('button',{type:'button',onclick:close},'Done')))}catch(e){fail(e)}}
 
 function askBox(){const a=ver.advice?.at(-1);const q=el('textarea',{value:draft,placeholder:ver.feedback?'For example: how do I stop the cracking?':'For example: this has to hold tight outdoors. What would you change?',oninput:e=>draft=e.target.value,'aria-label':'Question for Claude'});
@@ -247,11 +249,11 @@ function bar2(){const b=$('#printer');if(!st){b.replaceChildren(el('span.muted',
   if(!st.ok){b.replaceChildren(el('span.bad',{},st.error[0].toUpperCase()+st.error.slice(1)));return}
   const on=!['ready','completed','cancel','cancelled','error'].includes(st.state),pa=/^paus/.test(st.state);
   b.replaceChildren(el('button.who',{title:'Light, preheat and speed',onclick:controls},st.name),el('span',{},{ready:'Ready',busy:'Busy',heating:'Heating',printing:'Printing',pause:'Paused',pausing:'Pausing',cancel:'Stopped',canceling:'Stopping',completed:'Finished',calibrate_doing:'Calibrating',error:'Error: check its screen'}[st.state]||st.state[0].toUpperCase()+st.state.slice(1).replace(/_/g,' ')),el('span.num',{},`Nozzle ${Math.round(st.nozzle)}${st.nozzleTarget?' of '+Math.round(st.nozzleTarget):''}°C`),el('span.num',{},`Plate ${Math.round(st.bed)}${st.bedTarget?' of '+Math.round(st.bedTarget):''}°C`),
-    on&&st.file?el('span.job',{},el('progress',{max:1,value:st.progress}),el('span.num',{},`${Math.round(st.progress*100)}%${st.left?', '+dur(st.left)+' left':''}`),el('button',{onclick:()=>job(pa?'continue':'pause')},pa?'Resume':'Pause'),el('button',{onclick:stopDlg},'Stop')):'')}
+    on&&st.file?el('span.job',{},webgl&&followed()&&el('button',{onclick:watch},'Watch live'),el('progress',{max:1,value:st.progress}),el('span.num',{},`${Math.round(st.progress*100)}%${st.left?', '+dur(st.left)+' left':''}`),el('button',{onclick:()=>job(pa?'continue':'pause')},pa?'Resume':'Pause'),el('button',{onclick:stopDlg},'Stop')):'')}
 async function job(a){try{await api('job',{action:a});setTimeout(once,1000)}catch(e){fail(e)}}
 function stopDlg(){dialog('Stop this print?',el('p',{},`${st.file} is ${Math.round(st.progress*100)}% done. A stopped print can't be resumed.`),el('div.row',{},el('button.main',{},'Stop print'),el('button.quiet',{type:'button',onclick:close},'Keep printing')),async()=>{await api('job',{action:'cancel'});close();setTimeout(once,1000)})}
-async function once(){try{const n=await api('printer');const c=JSON.stringify(n)!==JSON.stringify(st);st=n;if(c){const a=document.activeElement;if(!$('#printer').contains(a)||st.state!==once.s)bar2();once.s=st.state;if(tab==='Print'&&P&&tPrint.upd&&sliced())tPrint.upd()}}catch(e){st={ok:false,error:e.message};bar2()}}
-async function poll(){if(S.hasCode)await once();else bar2();if(desk.active)await refreshDesk();setTimeout(poll,4000)}
+async function once(){try{const n=await api('printer');const c=JSON.stringify(n)!==JSON.stringify(st);st=n;show?.live&&show.follow.report(st,performance.now());if(c){const a=document.activeElement;if(!$('#printer').contains(a)||st.state!==once.s)bar2();once.s=st.state;if(tab==='Print'&&P&&tPrint.upd&&sliced())tPrint.upd()}}catch(e){st={ok:false,error:e.message};bar2()}}
+async function poll(){if(S.hasCode)await once();else bar2();if(desk.active)await refreshDesk();setTimeout(poll,show?.live?2000:4000)}
 addEventListener('pagehide',()=>navigator.sendBeacon('/api/bye'));
 boot().catch(fail);
 
@@ -296,7 +298,7 @@ maker.onmessage=e=>{const w=waits.get(e.data.id);waits.delete(e.data.id);w&&(e.d
 const make=(design,values,model)=>new Promise((y,n)=>{const id=++mk;waits.set(id,[y,n]);maker.postMessage(model===undefined?{id,design,values}:{id,design,values,model},model?[model]:[])});
 const usesModel=t=>JSON.stringify(t||'').includes('"op":"model"');
 const fresh=()=>({spec:null,values:{},chat:[],base:null,stl:null,info:null,draft:'',busy:false,dirty:false,modelIn:false});
-function newDesign(){P=ver=null;D=fresh();$('#layers').hidden=true;$('#empty').replaceChildren(el('h1',{},'Describe a part'),el('p',{},'Say what it\'s for, what it fits, and any sizes you\'ve measured. You can change it as many times as you like before you save it.'));V.clear();tools();side();designOnly()}
+function newDesign(){leaveShow();P=ver=null;D=fresh();$('#layers').hidden=true;$('#empty').replaceChildren(el('h1',{},'Describe a part'),el('p',{},'Say what it\'s for, what it fits, and any sizes you\'ve measured. You can change it as many times as you like before you save it.'));V.clear();tools();side();designOnly()}
 function designOnly(){$('#panel').replaceChildren(el('header',{},el('h1',{},D.spec?.name||'New design')),el('div.body',{},designBox(),!D.chat.length&&startFrom()))}
 function startFrom(){return el('section',{},el('h2',{},'Or start from a ready-made part'),el('p.small.muted',{},'These don\'t use your Claude plan. Set the sizes, then save it, or ask Claude to change it.'),el('div.goals',{},templates.map(t=>el('button',{title:t.about,onclick:()=>{const s=JSON.parse(JSON.stringify(t));delete s.about;D.spec=s;D.values={};D.stl=D.info=null;rebuild().then(redraw,e=>{fail(e);redraw()})}},t.name))))}
 function redraw(){if(P){if(tab==='Design')panel()}else if(D)designOnly()}
@@ -328,3 +330,34 @@ async function saveDesign(b){const d=D;await work(b,'Saving',async()=>{const mod
     const r=await api(`import?name=${encodeURIComponent(name+'.stl')}${P?'&project='+P.id:''}&note=${encodeURIComponent(said.slice(0,160))}`,new Blob([d.stl]),true);const n=r.versions.at(-1).n;
     const o=await api(`project/${r.id}/${n}/design`,{spec:d.spec,values:d.values,chat:d.chat.slice(-20),base:model,from:model?d.base:{project:'',n:0}});tab='Settings';await open(o,n);toast(P.versions.length>1?`Version ${n} saved`:`${o.name} saved`)})}
 foot();
+
+// ---- The printer, live or as a simulation ----
+const secs=t=>{let n=0;for(const[,v,u]of String(t||'').matchAll(/(\d+)\s*([dhms])/g))n+=v*{d:86400,h:3600,m:60,s:1}[u];return n},clock=s=>{s=Math.max(0,Math.round(s));const h=Math.floor(s/3600),m=Math.floor(s/60)%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s%60).padStart(2,'0')};
+const working=()=>st?.ok&&!['ready','completed','cancel','cancelled','error'].includes(st.state);
+const sentName=(p,v)=>`${(p.name.replace(/[^A-Za-z0-9_-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,40))||'print'}_v${v.n}.gcode`;
+// Which version is on the printer: the one this app started, or one whose file name matches.
+function followed(){if(!working())return null;const a=desk.active;if(a){const p=S.projects.find(x=>x.id===a.project),v=p?.versions.find(x=>x.n===a.n);if(v?.info)return{p,v}}
+  if(st.file)for(const p of S.projects)for(const v of p.versions)if(v.info&&st.file.split(/[\\/]/).pop()===sentName(p,v))return{p,v};return null}
+async function watch(){const f=followed();if(!f)return toast('The app doesn\'t have the file for this print, so it can\'t show it.',true);close();if(P?.id!==f.p.id||ver?.n!==f.v.n)await open(f.p,f.v.n);mode='printer';tools();view()}
+function leaveShow(){if(!show)return;cancelAnimationFrame(show.raf);show=null;$('#show').hidden=true;R3.show(false)}
+async function enterShow(k){
+  const box=$('#show');box.hidden=false;box.replaceChildren(el('span',{},el('span.spin'),'Setting up the printer'));V.clear();$('#empty').replaceChildren();
+  try{const r=await fetch('/api/'+url('print.gcode'));if(!r.ok)throw Error("The print file couldn't be loaded.");const text=await r.text();if(k!==seq)return;await new Promise(f=>setTimeout(f,30));
+    const tl=timeline(text,secs(ver.info.time));if(k!==seq)return;const f=followed(),live=f&&f.p.id===P.id&&f.v.n===ver.n;
+    const used=desk.spools.find(x=>x.loaded&&!x.gone);R3.show(true);R3.load(tl,{color:used?.color});
+    show={tl,live,t:0,play:!live,speed:Math.max(1,[1,5,20,60,200,600].reduce((a,b)=>Math.abs(tl.total/b-60)<Math.abs(tl.total/a-60)?b:a)),spool:used?used.left/used.full:.7,close:false,raf:0,was:performance.now(),follow:new Follow(tl)};
+    if(live)show.follow.report(st,performance.now());R3.look(false);bar3();tick(performance.now())}
+  catch(e){if(k===seq){fail(e);mode='path';view()}}}
+function bar3(){const s=show;if(!s)return;const box=$('#show'),cam=el('button',{onclick:()=>{s.close=!s.close;R3.look(s.close);cam.textContent=s.close?'Whole printer':'Close-up'}},s.close?'Whole printer':'Close-up');s.out=el('span.num');
+  if(s.live){box.replaceChildren(el('span.live',{},'Live'),s.out,cam,el('button',{title:'Play it at any speed instead',onclick:()=>{s.live=false;s.t=s.follow.t;s.play=true;bar3()}},'Simulate'),el('span.small.hint',{},'The layer comes from your printer. The movement inside each layer is worked out from the file.'));return}
+  s.play_=el('button',{onclick:()=>{if(!s.play&&s.t>=s.tl.total)s.t=0;s.play=!s.play;s.play_.textContent=s.play?'Pause':'Play'}},s.play?'Pause':'Play');s.range=el('input',{type:'range',min:0,max:1000,step:1,value:0,'aria-label':'Point in the print',oninput:e=>{s.t=e.target.value/1000*s.tl.total}});
+  const f=followed(),mine=f&&f.p.id===P.id&&f.v.n===ver.n;
+  box.replaceChildren(...[el('span.muted',{},'Simulation'),s.play_,s.range,el('select',{'aria-label':'Speed',onchange:e=>s.speed=+e.target.value},[1,5,20,60,200,600].map(x=>el('option',{value:x,selected:x===s.speed},x+'x'))),s.out,cam,mine&&el('button.main',{onclick:()=>{s.live=true;s.follow=new Follow(s.tl);s.follow.report(st,performance.now());bar3()}},'Go live')].filter(Boolean))}
+function tick(now){const s=show;if(!s)return;const dt=Math.min(.25,(now-s.was)/1000);s.was=now;const tl=s.tl,N=tl.layers.length;let o;
+  if(s.live){const t=s.follow.step(dt);s.t=t;const run=st?.ok&&(st.state==='printing'||/^paus/.test(st.state)||st.state==='completed'),L=st?.layers>0&&st.layer>0?st.layer:layerAt(tl,t),all=st?.layers>0?st.layers:N;
+    const word=!st?.ok?'Lost contact with the printer':st.state==='completed'?'Finished':/^paus/.test(st.state)?'Paused':st.state==='printing'?`Layer ${L} of ${all}`:st.state==='heating'?`Heating: nozzle ${Math.round(st.nozzle)}°C, plate ${Math.round(st.bed)}°C`:'Getting ready';
+    const eta=st?.ok&&st.state==='printing'&&st.left>0?`, done about ${new Date(Date.now()+st.left*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}`:'';s.out.textContent=word+(run&&st.state!=='completed'?`, ${Math.round((st.progress||0)*100)}%`:'')+eta;
+    o={active:run||t>0,still:st?.state!=='printing',nozzle:st?.nozzle,light:st?.light,title:word.split(':')[0],line:st?.left>0?dur(st.left)+' left':P.name,share:st?.progress}}
+  else{if(s.play){s.t+=dt*s.speed;if(s.t>=tl.total){s.t=tl.total;s.play=false;s.play_.textContent='Play again'}}
+    if(document.activeElement!==s.range||s.play)s.range.value=s.t/tl.total*1000;const L=layerAt(tl,s.t);s.out.textContent=`${clock(s.t)} of ${clock(tl.total)}, layer ${L} of ${N}`;o={still:!s.play,light:true,title:`Layer ${L} of ${N}`,line:P?.name||'',share:s.t/tl.total}}
+  R3.place(s.t,{...o,spool:s.spool});s.raf=requestAnimationFrame(tick)}
