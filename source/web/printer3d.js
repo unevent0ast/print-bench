@@ -176,7 +176,7 @@ export const kinds=()=>{if(!ln)return[];const on=new Set();for(let i=6;i<ln.seg.
 const DEEP=90000; // most inside strokes to draw at once
 // The outside is drawn for the whole part. The inside is only drawn for the newest layers, because the rest is covered.
 export function load(line,o={}){
-  drop();tl=line;ln=strokes(line);const c=hue(o.color);mat.color.set(0xffffff);spoolMat.color.copy(c);
+  drop();tl=line;wide=line.wide||.44;ln=strokes(line);const c=hue(o.color);mat.color.set(0xffffff);spoolMat.color.copy(c);
   const s=ln.seg,n=ln.from.length,tint=(role,z,h)=>{const q=(Math.round(z/h)%2?(byType?.88:.9):1),t=c.clone();if(byType)return t.set(HUES[role]).multiplyScalar(q);const k=BASE[role];if(k===3)return t.lerp(new T.Color(0x93a6ad),.72).multiplyScalar(.8);if(k===2)return t.set(0x6fa9c4).multiplyScalar(q);if(k===1)return t.multiplyScalar(.6*q);if(k===4)return t.multiplyScalar(q).lerp(new T.Color(0xffffff),.1);return t.multiplyScalar(q)};
   let low=1e9;for(let i=0;i<n;i++)low=Math.min(low,s[i*7+4]);low+=.05;const outs=[],ins=[];for(let i=0;i<n;i++)(BASE[s[i*7+6]]===1&&s[i*7+4]>low?ins:outs).push(i);
   const fill=(m,a,b,list)=>{for(let k=a;k<b;k++){const i=list[k]*7;m.setMatrixAt(k-a,lay(s[i],s[i+1],s[i+2],s[i+3],s[i+4],s[i+5]));m.setColorAt(k-a,tint(s[i+6],s[i+4],s[i+5]))}m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true};
@@ -188,7 +188,8 @@ export function load(line,o={}){
   line.tall=h;line.box=n&&b>a?{x:(a+b)/2,y:(cc+d)/2,r:Math.max(b-a,d-cc,h,15)}:{x:0,y:0,r:60};last='';line.drawn={outside:outs.length,inside:ins.length,pieces:line.seg.length/7}}
 // How many strokes on a list are finished, given how many pieces of the file are.
 function upto(list,done){let lo=0,hi=list.length;while(lo<hi){const m=(lo+hi)>>1;ln.to[list[m]]<=done?lo=m+1:hi=m}return lo}
-function lay(x0,y0,x1,y1,z,h){const l=Math.hypot(x1-x0,y1-y0)||.001,c=(x1-x0)/l,s=(y1-y0)/l,w=.44;return m4.set(c*(l+w*.3),-s*w,0,x0-c*w*.15,s*(l+w*.3),c*w,0,y0-s*w*.15,0,0,h,z,0,0,0,1)}
+let wide=.44;
+function lay(x0,y0,x1,y1,z,h){const l=Math.hypot(x1-x0,y1-y0)||.001,c=(x1-x0)/l,s=(y1-y0)/l,w=wide;return m4.set(c*(l+w*.3),-s*w,0,x0-c*w*.15,s*(l+w*.3),c*w,0,y0-s*w*.15,0,0,h,z,0,0,0,1)}
 
 export function look(how){K=K||kit();const b=tl?.box||{x:0,y:0,r:60},near=how!=='whole'&&how!=='stay';
   for(const m of ghost){m.transparent=near;m.opacity=near?.16:1;m.depthWrite=!near;m.needsUpdate=true}for(const o of hide)o.visible=!near;if(cable)cable.visible=!near;head?.traverse(o=>{if(o.isMesh&&o.material!==glow)o.castShadow=!near});beam?.traverse(o=>{if(o.isMesh&&ghost.includes(o.material))o.castShadow=!near});aim=null;

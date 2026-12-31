@@ -2,6 +2,7 @@ import * as V from './viewer.js';
 import {templates} from './templates.js';
 import * as R3 from './printer3d.js';
 import {timeline,layerAt,Follow} from './timeline.js';
+import {wordmark} from './idle.js';
 const $=s=>document.querySelector(s);
 function el(t,a={},...k){const[tag,...c]=t.split('.');const e=document.createElement(tag||'div');if(c.length)e.className=c.join(' ');
   for(const[n,v]of Object.entries(a)){if(v==null||v===false)continue;if(n.startsWith('on'))e.addEventListener(n.slice(2),v);else if(n in e&&n!=='list')e[n]=v;else e.setAttribute(n,v===true?'':v)}
@@ -103,11 +104,16 @@ function nextUp(){if(P||D)return;const l=todo(),box=$('#next');if(!S.projects.le
   box.replaceChildren(...(l.length?[el('h2',{},'Pick up where you left off'),...l.map(x=>el('button.todo',{onclick:e=>x.go().catch(fail)},thumb(x.p,x.v),el('span',{},el('b',{},x.t.replace(/_/g,' ')),el('span.small',{},x.d))))]:[]))}
 const shove=()=>{const w=$('#stage').clientWidth;return w>760?[Math.min(230,w*.19),4]:[0,120]};
 let paintHome=null;
-async function homeScene(){if(P||D||!webgl)return;R3.label(st?.name||'workbench');const f=followed(),key=f?f.p.id+'/'+f.v.n:'',sp=spoolOn();
+// The printer on screen prints the app's name while the real one is free. It stops the moment there's something real to show.
+let demoAt=0;const calm=matchMedia('(prefers-reduced-motion:reduce)'),resting=()=>st?.ok&&['ready','cancel','cancelled'].includes(st.state)&&!warm();
+const homeLook=sp=>({light:st?.ok?st.light:false,nozzle:st?.nozzle,title:word(),line:sp?`${sp.name}, ${Math.round(sp.left)} g left`:st?.name||'',nozzleText:st?.ok?`${Math.round(st.nozzle)}°C  /  ${Math.round(st.bed)}°C`:'',share:working()?st.progress:null,spool:sp?sp.left/sp.full:.7});
+async function homeScene(){if(P||D||!webgl)return;R3.label(st?.name||'workbench');const f=followed(),sp=spoolOn(),key=f?f.p.id+'/'+f.v.n:resting()?'idle '+(sp?.color||''):'';
   if(show?.home&&(show.key===key||!key&&st?.state==='completed'))return;
   if(!key){const was=!!show;leaveShow();const fresh=document.body.dataset.scene!=='home';R3.stand('home');document.body.dataset.scene='home';R3.tone(sp?.color);R3.reel(sp);
-    R3.place(0,{active:false,still:true,light:st?.ok?st.light:false,nozzle:st?.nozzle,title:word(),line:sp?`${sp.name}, ${Math.round(sp.left)} g left`:st?.name||'',nozzleText:st?.ok?`${Math.round(st.nozzle)}°C  /  ${Math.round(st.bed)}°C`:'',share:working()?st.progress:null,spool:sp?sp.left/sp.full:.7});if(fresh||was)R3.home(...shove());return}
+    R3.place(0,{active:false,still:true,...homeLook(sp)});if(fresh||was)R3.home(...shove());return}
   if(homeScene.on===key)return;homeScene.on=key;const k=++seq;
+  if(!f){try{const tl=await wordmark();if(k!==seq||P||D||!resting())return;const same=document.body.dataset.scene==='home';leaveShow();R3.stand('show');document.body.dataset.scene='home';R3.load(tl,{color:sp?.color});R3.reel(sp);
+    show={home:true,demo:true,key,tl,t:calm.matches?tl.total:demoAt,view:'whole',raf:0,was:performance.now()};if(!same)R3.home(...shove());tick(performance.now())}catch{}finally{homeScene.on=''}return}
   try{const r=await fetch(`/api/project/${f.p.id}/${f.v.n}/print.gcode`);if(!r.ok)throw 0;const text=await r.text();if(k!==seq||P||D)return;const tl=timeline(text,secs(f.v.info.time));leaveShow();R3.stand('show');document.body.dataset.scene='home';R3.load(tl,{color:sp?.color});R3.reel(sp);
     show={home:true,key,name:f.p.name,tl,live:true,t:0,play:false,speed:1,spool:sp?sp.left/sp.full:.7,view:'whole',raf:0,was:performance.now(),follow:new Follow(tl),out:el('span')};show.follow.report(st,performance.now());R3.home(...shove());tick(performance.now())}catch{}finally{homeScene.on=''}}
 new ResizeObserver(()=>{clearTimeout(paintHome);paintHome=setTimeout(()=>{if(!P&&!D&&webgl&&document.body.dataset.scene==='home'&&(!show||show.view==='whole'))R3.home(...shove())},120)}).observe($('#stage'));
@@ -420,6 +426,9 @@ function bar3(){const s=show;if(!s)return;const box=$('#show'),cam=el('select',{
   const f=followed(),mine=f&&f.p.id===P.id&&f.v.n===ver.n;
   box.replaceChildren(...[el('span.muted',{},'Simulation'),s.play_,s.range,el('select',{'aria-label':'Speed',onchange:e=>s.speed=+e.target.value},[1,5,20,60,200,600].map(x=>el('option',{value:x,selected:x===s.speed},x+'x'))),s.out,cam,mine&&el('button.main',{onclick:()=>{s.live=true;s.follow=new Follow(s.tl);s.follow.report(st,performance.now());bar3()}},'Go live')].filter(Boolean))}
 function tick(now){const s=show;if(!s)return;const dt=Math.min(.25,(now-s.was)/1000);s.slow=(s.slow||0)*.95+Math.min(250,now-s.was)*.05;if(s.slow>45&&!s.eased){s.eased=true;R3.ease()}s.was=now;const tl=s.tl,N=tl.layers.length;let o;
+  if(s.demo){ // finished, it waits a while, then clears the plate and starts over
+    if(!calm.matches){s.t+=dt;if(s.t>tl.total+25)s.t=0;demoAt=s.t}const gap=calm.matches?700:s.eased?140:40;
+    if(R3.touched()||now-(s.drew||0)>gap){R3.place(Math.min(s.t,tl.total),{...homeLook(spoolOn()),still:calm.matches||s.t>=tl.total});s.drew=now}s.raf=requestAnimationFrame(tick);return}
   if(s.live){const t=s.follow.step(dt);s.t=t;const run=st?.ok&&(st.state==='printing'||/^paus/.test(st.state)||st.state==='completed'),L=st?.layers>0&&st.layer>0?st.layer:layerAt(tl,t),all=st?.layers>0?st.layers:N;
     const word=!st?.ok?'Lost contact with the printer':st.state==='completed'?'Finished':/^paus/.test(st.state)?'Paused':st.state==='printing'?`Layer ${L} of ${all}`:st.state==='heating'?`Heating: nozzle ${Math.round(st.nozzle)}°C, plate ${Math.round(st.bed)}°C`:'Getting ready';
     const eta=st?.ok&&st.state==='printing'&&st.left>0?`, done about ${new Date(Date.now()+st.left*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}`:'';s.out.textContent=word+(run&&st.state!=='completed'?`, ${Math.round((st.progress||0)*100)}%`:'')+eta;

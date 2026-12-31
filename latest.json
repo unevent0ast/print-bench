@@ -1,9 +1,9 @@
 {
- "version": "2.2.2",
+ "version": "2.3.0",
  "file": "Print Bench.exe",
- "sha256": "20171dc02ead11aaab1edf2ed4835e73f0a845a402cb8d9ff0e8a8ef293a4bbc",
- "size": 10760192,
+ "sha256": "598aaf417cfa832c1c88d8541faab24a8a2c6c7ed6b9ddb684449c29a1dc9d87",
+ "size": 10763776,
  "notes": [
-  "The spool is wound with real filament, turn by turn, and shows its name, material and how much is left"
+  "While your printer is idle, the one on screen slowly prints the workbench name in your filament color"
  ]
 }
