@@ -5,7 +5,7 @@ import {kit} from './viewer.js';
 import {at,strokes} from './timeline.js';
 
 const N=236; // height of the nozzle tip above the base
-let K,rig=null,head,beam,bed,spool,cable,glow,lamp,key,strip,led,screen,sctx,fans=[],wheels=[],shell=null,core=null,tip=null,tl=null,ln=null,ghost=[],hide=[],aim=null,mat,last='',spoolMat,env=null,m4=new T.Matrix4();
+let K,rig=null,head,beam,bed,spool,cable,glow,lamp,key,strip,led,screen,sctx,fans=[],wheels=[],shell=null,core=null,tip=null,tl=null,ln=null,ghost=[],hide=[],aim=null,plate,mats,mode='',mat,last='',spoolMat,env=null,m4=new T.Matrix4();
 
 // ---- Small shapes everything is made from ----
 const TAU=Math.PI*2;
@@ -31,7 +31,7 @@ function join(p){const sets=new Map();for(const o of p.children)if(o.isMesh&&!o.
 function build(){
   rig=new T.Group();ghost=[];hide=[];fans=[];wheels=[];
   const M=(c,o={})=>new T.MeshStandardMaterial({color:c,roughness:.55,metalness:0,...o}),see=(c,o)=>{const m=M(c,o);ghost.push(m);return m};
-  const rough=grain(128,120,255,[3,3]),alu=M(0xb9c2c6,{metalness:.92,roughness:.36}),frame=M(0xa7b3b8,{metalness:.8,roughness:.4}),chrome=M(0xe3e9eb,{metalness:1,roughness:.14}),dark=M(0x1d2427,{roughness:.62,roughnessMap:rough}),shellM=M(0x3b474d,{roughness:.48}),yellow=M(0xf2b91d,{roughness:.38}),rubber=M(0x101416,{roughness:.95}),brass=M(0xd2a24a,{metalness:.95,roughness:.28}),bolt=M(0x8d979b,{metalness:.95,roughness:.3});
+  const rough=grain(128,120,255,[3,3]),alu=M(0xb9c2c6,{metalness:.92,roughness:.36}),frame=M(0xa7b3b8,{metalness:.8,roughness:.4}),chrome=M(0xe3e9eb,{metalness:1,roughness:.14}),dark=M(0x1d2427,{roughness:.62,roughnessMap:rough}),shellM=M(0x3a4442,{roughness:.48}),yellow=M(0xf2b91d,{roughness:.38}),rubber=M(0x101416,{roughness:.95}),brass=M(0xd2a24a,{metalness:.95,roughness:.28}),bolt=M(0x8d979b,{metalness:.95,roughness:.3});
   const put=(g,m,x=0,y=0,z=0,p=rig,rx=0,ry=0,rz=0)=>{const o=new T.Mesh(g,m);o.position.set(x,y,z);o.rotation.set(rx,ry,rz);o.castShadow=o.receiveShadow=true;p.add(o);return o};
   const slab=(w,d,h,r,m,x,y,z,p,b=1.2)=>put(solid(round(w,d,r),h,b),m,x,y,z,p);
   const rod=(r,l,ax,m,x,y,z,p,n=28)=>put(new T.CylinderGeometry(r,r,l,n),m,x,y,z,p,ax==='z'?Math.PI/2:0,0,ax==='x'?Math.PI/2:0);
@@ -40,8 +40,8 @@ function build(){
   // Base
   slab(392,392,52,26,shellM,0,0,-38,rig,3);slab(396,396,3,27,yellow,0,0,-9.5,rig,.6);slab(388,388,6,25,dark,0,0,-5,rig,1.5);
   for(const a of[-1,1])for(const b of[-1,1]){rod(17,12,'z',rubber,a*158,b*158,-69);rod(11,3,'z',alu,a*158,b*158,-63)}
-  for(let k=0;k<11;k++)slab(4,2.4,22,1,rubber,-150+k*9,-196.4,-40,rig,.4);
-  const plate=paint(512,96,(c,w,h)=>{c.clearRect(0,0,w,h);c.fillStyle='#e9eeec';c.font='600 58px Bahnschrift,"Segoe UI",sans-serif';c.textBaseline='middle';c.fillText('Print Bench',6,h/2)});put(new T.PlaneGeometry(92,17),new T.MeshBasicMaterial({map:plate,transparent:true}),12,-196.3,-40,rig,Math.PI/2).castShadow=false;
+  for(let k=0;k<11;k++)slab(2.4,4,22,1,rubber,196.4,60+k*9,-40,rig,.4);
+  const pc=document.createElement('canvas');pc.width=1024;pc.height=120;plate=new T.CanvasTexture(pc);plate.colorSpace=T.SRGBColorSpace;plate.anisotropy=8;put(new T.PlaneGeometry(196,23),new T.MeshBasicMaterial({map:plate,transparent:true}),-52,-196.3,-40,rig,Math.PI/2).castShadow=false;
 
   // Frame
   const up=solid(slotted(26),318,.3,4),across=solid(slotted(26),346,.3,4);
@@ -103,19 +103,35 @@ function build(){
   const pod=new T.Group();pod.position.set(118,-206,-26);pod.rotation.x=Math.PI/2-.42;rig.add(pod);slab(134,76,16,9,shellM,0,0,-8,pod,3);slab(128,70,2.4,7,rubber,0,0,1,pod,.8);
   const cv=document.createElement('canvas');cv.width=768;cv.height=400;sctx=cv.getContext('2d');screen=new T.CanvasTexture(cv);screen.colorSpace=T.SRGBColorSpace;screen.anisotropy=8;const sm=new T.MeshBasicMaterial({map:screen,toneMapped:false});const sc=new T.Mesh(new T.PlaneGeometry(119,62),sm);sc.position.z=2.4;pod.add(sc);slab(110,26,26,6,shellM,118,-196,-48,rig,2);
 
-  // Bench top with a soft edge, and the lights
-  const fade=paint(512,512,(c,w)=>{const g=c.createRadialGradient(w/2,w/2,w*.12,w/2,w/2,w/2);g.addColorStop(0,'rgba(74,92,100,.95)');g.addColorStop(.55,'rgba(52,67,74,.6)');g.addColorStop(1,'rgba(16,25,29,0)');c.fillStyle=g;c.fillRect(0,0,w,w)});
-  const desk=new T.Mesh(new T.PlaneGeometry(1700,1700),new T.MeshStandardMaterial({map:fade,transparent:true,roughness:.85,depthWrite:false}));desk.position.z=-75.2;desk.receiveShadow=true;desk.renderOrder=-1;rig.add(desk);
+  // A cutting mat, printed with a centimeter grid and a ruler along the front, and the lights
+  mats=new T.Group();rig.add(mats);const grid=paint(1024,1024,(c,w)=>{c.fillStyle='#164f45';c.fillRect(0,0,w,w);for(let k=0;k<=10;k++){const v=k*w/10,big=k%5===0;c.fillStyle=big?'rgba(226,240,196,.36)':'rgba(226,240,196,.13)';const t=big?3:2;c.fillRect(v-t/2,0,t,w);c.fillRect(0,v-t/2,w,t)}},{repeat:[50,50]});
+  const mt=new T.Mesh(new T.PlaneGeometry(5000,5000),M(0xffffff,{map:grid,roughness:.86,bumpMap:grain(128,90,255,[400,400]),bumpScale:.4}));mt.position.z=-75.2;mt.receiveShadow=true;mats.add(mt);
+  const rule=paint(2048,150,(c,w,h)=>{c.clearRect(0,0,w,h);c.fillStyle='#e8e79c';c.fillRect(24,8,w-48,4);c.font='600 44px Bahnschrift,"Segoe UI",sans-serif';c.textAlign='center';for(let k=0;k<=500;k+=5){const x=24+k*(w-48)/500,l=k%50===0?52:k%10===0?36:20;c.fillRect(x-1.5,8,3,l);if(k%50===0)c.fillText(k/10,Math.max(40,Math.min(w-40,x)),104)}});
+  const pool=paint(512,512,(c,w)=>{const g=c.createRadialGradient(w/2,w/2,w*.1,w/2,w/2,w/2);g.addColorStop(0,'rgba(14,58,52,0)');g.addColorStop(.45,'rgba(14,58,52,.28)');g.addColorStop(1,'rgba(14,58,52,1)');c.fillStyle=g;c.fillRect(0,0,w,w)});
+  for(const[g,m,y,z]of[[new T.PlaneGeometry(500,36.6),rule,-318,-74.9],[new T.RingGeometry(0,2600,64),null,0,-74.6]]){const o=new T.Mesh(g,new T.MeshBasicMaterial({map:m||pool,transparent:true,depthWrite:false,toneMapped:false}));o.position.set(0,y,z);o.renderOrder=m?-2:-1;mats.add(o)}
   key=new T.DirectionalLight(0xfff6ea,2.7);key.position.set(-260,-420,620);key.target.position.set(0,0,120);key.castShadow=true;key.shadow.mapSize.set(2048,2048);Object.assign(key.shadow.camera,{left:-380,right:380,top:380,bottom:-380,near:200,far:1300});key.shadow.radius=5;key.shadow.bias=-.0006;key.shadow.normalBias=.6;rig.add(key,key.target);
   const rim=new T.DirectionalLight(0x9fd0ea,1.1);rim.position.set(420,380,330);rig.add(rim);
   lamp=new T.PointLight(0xf4fbff,0,700,1.1);lamp.position.set(0,-120,300);rig.add(lamp);
   mat=M(0xffffff,{roughness:.46});
   for(const p of[rig,beam,head,bed,spool,...wheels,...fans])join(p);
+  tone();label('workbench');
 }
 
-export function show(on){
-  K=K||kit();if(on){if(!rig)build();if(!env)env=surroundings(K.R);if(!rig.parent)K.scene.add(rig);K.bed.visible=false;K.studio(env);K.quiet(true)}
-  else if(rig?.parent){K.scene.remove(rig);K.bed.visible=true;K.studio(null);K.quiet(false);drop();K.draw()}}
+// Everything happens on one bench. 'home' and 'show' have the whole printer; 'plate' is just its plate, brought down
+// to the bench for working on a model.
+export function stand(m){
+  K=K||kit();if(!rig){build();env=surroundings(K.R);K.scene.add(rig);K.studio(env)}
+  const was=mode,plate_=m==='plate';mode=m;K.quiet(m==='show');if(m!=='show')drop();if(was===m)return;
+  if(plate_){if(was)K.lift(-bed.position.z);bed.position.z=0}else if(was==='plate'){bed.position.z=N-(pose?.z??PARK);K.lift(bed.position.z)}
+  mats.position.z=plate_?-14:0;for(const o of rig.children)if(!o.isLight&&o!==bed&&o!==mats&&o!==key.target)o.visible=!plate_;if(!plate_)look('stay');else K.draw()}
+export const framePlate=()=>K.fly([0,0,0],[190,-370,250]);
+const PARK=78; // how far the plate waits below the nozzle
+export function home(dx,dy=0,how='whole'){if(how!=='whole')return look(how);look('stay');const k=Math.max(1,1.28/K.aspect());K.fly([-34,0,98],[-34+505*k,-880*k,98+215*k],[dx,dy])}
+// The spool, and anything printed from it, take the color of the spool that's loaded. Black is lifted a little so it has a shape.
+const hue=c=>{const k=new T.Color(c||'#f2c230'),h={};k.getHSL(h);if(h.l<.22)k.setHSL(h.h,h.s*.6,.24);if(h.l>.9)k.setHSL(h.h,h.s,.86);return k};
+export function tone(c){spoolMat.color.copy(hue(c))}
+// The printer's own name goes on its front.
+let named='';export function label(t){if(!plate||t===named)return;named=t;const cv=plate.image,c=cv.getContext('2d');let z=74;do{c.font=`600 ${z}px Bahnschrift,"Segoe UI",sans-serif`;z-=4}while(c.measureText(t).width>1000&&z>26);c.clearRect(0,0,1024,120);c.fillStyle='#e9eeec';c.textBaseline='middle';c.fillText(t,8,62);plate.needsUpdate=true;K.draw()}
 function drop(){for(const o of[shell,core,tip])if(o){bed.remove(o);o.geometry.dispose();o.dispose?.()}shell=core=tip=null;tl=ln=aim=null}
 
 // A stroke of plastic: top, sides and ends. The edges are lit as if rounded, so each one reads as a bead.
@@ -123,7 +139,7 @@ const bar=()=>{const g=new T.BufferGeometry(),q=.72;g.setAttribute('position',ne
 const DEEP=90000; // most inside strokes to draw at once
 // The outside is drawn for the whole part. The inside is only drawn for the newest layers, because the rest is covered.
 export function load(line,o={}){
-  drop();tl=line;ln=strokes(line);const c=new T.Color(o.color||'#f2c230'),hsl={};c.getHSL(hsl);if(hsl.l<.22)c.setHSL(hsl.h,hsl.s*.6,.24);if(hsl.l>.9)c.setHSL(hsl.h,hsl.s,.86);mat.color.set(0xffffff);spoolMat.color.copy(c);
+  drop();tl=line;ln=strokes(line);const c=hue(o.color);mat.color.set(0xffffff);spoolMat.color.copy(c);
   const s=ln.seg,n=ln.from.length,tint=(k,z,h)=>{const q=(Math.round(z/h)%2?.93:1),t=c.clone();if(k===3)return t.lerp(new T.Color(0x93a6ad),.72).multiplyScalar(.8);if(k===2)return t.set(0x6fa9c4).multiplyScalar(q);if(k===1)return t.multiplyScalar(.6*q);if(k===4)return t.multiplyScalar(q).lerp(new T.Color(0xffffff),.1);return t.multiplyScalar(q)};
   const outs=[],ins=[];for(let i=0;i<n;i++)(s[i*7+6]===1?ins:outs).push(i);
   const fill=(m,a,b,list)=>{for(let k=a;k<b;k++){const i=list[k]*7;m.setMatrixAt(k-a,lay(s[i],s[i+1],s[i+2],s[i+3],s[i+4],s[i+5]));m.setColorAt(k-a,tint(s[i+6],s[i+4],s[i+5]))}m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true};
@@ -137,15 +153,15 @@ export function load(line,o={}){
 function upto(list,done){let lo=0,hi=list.length;while(lo<hi){const m=(lo+hi)>>1;ln.to[list[m]]<=done?lo=m+1:hi=m}return lo}
 function lay(x0,y0,x1,y1,z,h){const l=Math.hypot(x1-x0,y1-y0)||.001,c=(x1-x0)/l,s=(y1-y0)/l,w=.44;return m4.set(c*(l+w*.3),-s*w,0,x0-c*w*.15,s*(l+w*.3),c*w,0,y0-s*w*.15,0,0,h,z,0,0,0,1)}
 
-export function look(how){K=K||kit();const b=tl?.box||{x:0,y:0,r:60},near=how!=='whole';
+export function look(how){K=K||kit();const b=tl?.box||{x:0,y:0,r:60},near=how!=='whole'&&how!=='stay';
   for(const m of ghost){m.transparent=near;m.opacity=near?.16:1;m.depthWrite=!near;m.needsUpdate=true}for(const o of hide)o.visible=!near;if(cable)cable.visible=!near;head?.traverse(o=>{if(o.isMesh&&o.material!==glow)o.castShadow=!near});beam?.traverse(o=>{if(o.isMesh&&ghost.includes(o.material))o.castShadow=!near});aim=null;
   if(how==='close'){const d=Math.max(95,b.r*1.75);K.view([b.x,b.y,N-6],[b.x+d*.42,b.y-d*.86,N+d*.6])}
   else if(how==='follow'){const p=pose||{x:0,y:0};aim={x:p.x,y:p.y};K.view([p.x,p.y,N-3],[p.x+34,p.y-62,N+46])}
-  else K.view([-20,0,78],[520,-960,400])}
+  else if(how==='whole')home(0,-20);else K.draw()}
 
 let roll=0,pose=null,when=0;
 export function place(t,s={}){
-  if(!rig)return;let x=0,y=95,z=pose?.z??0,p=null;const now=performance.now(),dt=Math.min(.1,(now-when)/1000);when=now;
+  if(!rig)return;let x=0,y=60,z=s.active===false?PARK:pose?.z??0,p=null;const now=performance.now(),dt=Math.min(.1,(now-when)/1000);when=now;
   if(tl&&s.active!==false){p=at(tl,t);x=p.x;y=p.y;z=p.z}
   x=Math.max(-118,Math.min(118,x));y=Math.max(-118,Math.min(118,y));const was=pose;pose={x,y,z};
   beam.position.y=y+38;head.position.x=x;bed.position.z=N-z;
@@ -157,8 +173,10 @@ export function place(t,s={}){
   strip.material.emissiveIntensity=s.light?2.2:0;lamp.intensity=s.light?160:0;if(!s.still||hot>.5)for(const f of fans)f.rotation.y+=dt*(s.still?5:16);led.material.emissive.set(s.still?0xf2b91d:0x5fe08a);
   if(p?.printing&&!s.still)roll+=.004;spool.rotation.x=roll;const fill=Math.max(.05,Math.min(1,s.spool??.7)),r=32+58*fill;spool.userData.coil.scale.set(r,1,r);
   if(cable.visible){const hx=x,hy=y+4,u=cable.userData,V=(a,b,c)=>new T.Vector3(a,b,c);u.feed.geometry.dispose();u.feed.geometry=new T.TubeGeometry(new T.CubicBezierCurve3(V(-238,46-r,196),V(-238,-70-r*.3,470),V(hx-40,hy,520),V(hx,hy-4,N+86)),40,1.9,8);u.loom.geometry.dispose();u.loom.geometry=new T.TubeGeometry(new T.CubicBezierCurve3(V(60,186,300),V(60,200,430),V(hx+30,hy+40,440),V(hx+12,hy+8,N+84)),36,4,8)}
-  const pct=Math.round((s.share||0)*100),txt=[s.title,s.line,pct,s.nozzleText,s.still].join('|');if(txt!==last){last=txt;const c=sctx,f='Bahnschrift,"Segoe UI",sans-serif';c.fillStyle='#0d1a1f';c.fillRect(0,0,768,400);c.lineCap='round';c.lineWidth=30;c.strokeStyle='#22363e';c.beginPath();c.arc(186,200,120,0,TAU);c.stroke();if(pct>0){c.strokeStyle='#f2b91d';c.beginPath();c.arc(186,200,120,-Math.PI/2,-Math.PI/2+TAU*Math.min(1,s.share));c.stroke()}
-    c.fillStyle='#eef4f2';c.textAlign='center';c.textBaseline='middle';c.font='600 76px '+f;c.fillText(pct+'%',186,206);c.textAlign='left';c.font='600 50px '+f;c.fillText((s.title||'').slice(0,17),358,118);c.fillStyle='#a3b8be';c.font='38px '+f;c.fillText((s.line||'').slice(0,22),358,184);c.fillStyle='#22363e';c.fillRect(358,232,372,3);c.fillStyle='#ff9a5c';c.font='600 40px '+f;c.fillText(s.nozzleText||'',358,288);screen.needsUpdate=true}
+  const idle=s.share==null,pct=Math.round((s.share||0)*100),txt=[s.title,s.line,pct,s.nozzleText,s.still,idle].join('|');if(txt!==last){last=txt;const c=sctx,f='Bahnschrift,"Segoe UI",sans-serif';c.fillStyle='#0a201d';c.fillRect(0,0,768,400);screen.needsUpdate=true;c.textBaseline='middle';
+    if(idle){c.textAlign='left';c.fillStyle='#eef4f2';let z=108;do{c.font=`600 ${z}px ${f}`;z-=6}while(c.measureText(s.title||'').width>660&&z>40);c.fillText(s.title||'',54,124);c.fillStyle='#a2b9b0';c.font='44px '+f;c.fillText((s.line||'').slice(0,30),56,212);c.fillStyle='#f2c230';c.fillRect(56,262,656,4);c.fillStyle='#ffb27a';c.font='600 52px '+f;c.fillText(s.nozzleText||'',56,324)}else{
+    c.lineCap='round';c.lineWidth=30;c.strokeStyle='#22363e';c.beginPath();c.arc(186,200,120,0,TAU);c.stroke();if(pct>0){c.strokeStyle='#f2b91d';c.beginPath();c.arc(186,200,120,-Math.PI/2,-Math.PI/2+TAU*Math.min(1,s.share));c.stroke()}
+    c.fillStyle='#eef4f2';c.textAlign='center';c.textBaseline='middle';c.font='600 76px '+f;c.fillText(pct+'%',186,206);c.textAlign='left';c.font='600 50px '+f;c.fillText((s.title||'').slice(0,17),358,118);c.fillStyle='#a3b8be';c.font='38px '+f;c.fillText((s.line||'').slice(0,22),358,184);c.fillStyle='#22363e';c.fillRect(358,232,372,3);c.fillStyle='#ff9a5c';c.font='600 40px '+f;c.fillText(s.nozzleText||'',358,288)}}
   if(aim){const f=s.still?1:.1,dx=(x-aim.x)*f,dy=(y-aim.y)*f;aim.x+=dx;aim.y+=dy;K.shift(dx,dy)}
   K.draw()}
 export const ease=()=>{K?.ease();if(key){key.castShadow=false}};

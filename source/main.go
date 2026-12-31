@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-const version = "1.6.0"
+const version = "2.0.0"
 
 //go:embed web
 var webFS embed.FS
@@ -38,6 +38,7 @@ type Config struct {
 }
 
 type App struct {
+	drawing sync.Mutex
 	mu      sync.Mutex // guards cfg and project changes
 	updMu   sync.Mutex
 	sending sync.Mutex // one print at a time
@@ -450,6 +451,7 @@ func (a *App) routes(mux *http.ServeMux) {
 		w.Header().Set("Cache-Control", "no-store")
 		http.ServeFile(w, r, filepath.Join(a.store.vdir(p, v), "model.stl"))
 	})
+	mux.HandleFunc("GET /api/project/{id}/{n}/thumb.png", a.thumb)
 	mux.HandleFunc("GET /api/project/{id}/{n}/print.gcode", func(w http.ResponseWriter, r *http.Request) {
 		p, v, err := a.read(r.PathValue("id"), num(r))
 		if err != nil {
@@ -842,12 +844,12 @@ func (a *App) guard(tok, host string, next http.Handler) http.Handler {
 		if r.URL.Path == "/open" && r.URL.Query().Get("t") == tok {
 			http.SetCookie(w, &http.Cookie{Name: "pb", Value: tok, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
 			h.Set("Content-Type", "text/html")
-			io.WriteString(w, `<!doctype html><meta http-equiv="refresh" content="0;url=/"><title>Print Bench</title>`)
+			io.WriteString(w, `<!doctype html><meta http-equiv="refresh" content="0;url=/"><title>workbench</title>`)
 			return
 		}
 		c, err := r.Cookie("pb")
 		if err != nil || c.Value != tok {
-			http.Error(w, "Open Print Bench from its shortcut.", 403)
+			http.Error(w, "Open workbench from its shortcut.", 403)
 			return
 		}
 		if o := r.Header.Get("Origin"); r.Method != "GET" && o != "" && o != "http://"+host {
@@ -910,7 +912,7 @@ func main() {
 	}
 	a := &App{store: Store{filepath.Join(dataDir(), "projects")}, quit: make(chan struct{})}
 	if err := os.MkdirAll(a.store.Dir, 0o755); err != nil {
-		alert("Print Bench can't write to its folder: " + err.Error())
+		alert("workbench can't write to its folder: " + err.Error())
 		return
 	}
 	if b, err := os.ReadFile(a.cfgPath()); err == nil {
@@ -938,7 +940,7 @@ func main() {
 		ln, err = net.Listen("tcp4", "127.0.0.1:0")
 	}
 	if err != nil {
-		alert("Print Bench couldn't start: " + err.Error())
+		alert("workbench couldn't start: " + err.Error())
 		return
 	}
 	tok, host := token(24), ln.Addr().String()

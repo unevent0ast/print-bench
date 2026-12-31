@@ -1,11 +1,12 @@
 {
- "version": "1.6.0",
+ "version": "2.0.0",
  "file": "Print Bench.exe",
- "sha256": "9ed5d7a0628e2fa6498611d0ce67466163023cff957bc50425ed26ec0720ad16",
- "size": 10587648,
+ "sha256": "8523f2bfda4617227268b6fb04eab969f3683b9735e8683cc7749930c120f97c",
+ "size": 10613248,
  "notes": [
-  "A much more detailed 3D printer, with metal reflections, shadows and a sharper picture",
-  "The printer's own screen shows progress, layer and temperatures",
-  "Ctrl+U checks for an update from anywhere, then Enter installs it"
+  "New name: workbench. Your files, profiles and settings carry over",
+  "The app opens on your printer: live status, the print on its plate, and what to do next",
+  "A new look, previews beside every file, and the main button always in reach",
+  "Models sit on the printer's own plate, in the color of your loaded spool"
  ]
 }

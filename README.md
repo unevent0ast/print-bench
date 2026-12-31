@@ -1,8 +1,8 @@
-# Print Bench
+# workbench
 
 A Windows app for designing, slicing, printing and tracking parts on a Flashforge Adventurer 5M, using your own OrcaSlicer profiles.
 
-- `Print Bench.exe`: the app. Open it to install or update.
+- `Print Bench.exe`: the app. Open it to install or update. It keeps its first name so that older copies can still update.
 - `latest.json`: what installed copies read to find a new version.
 - `source/`: the code. `source/build.sh` builds the app, then `publish.py` writes `latest.json`.
 

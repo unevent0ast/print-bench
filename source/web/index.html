@@ -3,29 +3,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Print Bench</title>
+<title>workbench</title>
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="app.css">
 </head>
-<body>
+<body data-page="home">
 <header id="bar">
-  <strong>Print Bench</strong>
+  <button id="home" title="Back to the printer">workbench</button>
+  <nav id="nav" aria-label="Main"><button id="goPrinter">Printer</button><button id="openQueue">Queue</button><button id="openSpools">Spools</button><button id="openHistory">History</button><button id="openProfiles">Profiles</button><button id="openSetup">Setup</button></nav>
   <div id="printer" role="status"></div>
   <button id="update" class="main" hidden></button>
 </header>
-<div id="left"><nav id="side" aria-label="Projects"></nav>
-<div id="foot"><button id="openQueue">Queue</button><button id="openSpools">Spools</button><button id="openHistory">History</button><button id="openProfiles">Profiles</button><button id="openMove">Move to another PC</button><button id="openSetup">Setup</button></div></div>
+<div id="left"><nav id="side" aria-label="Files"></nav>
+<div id="foot"><button id="openMove" class="quiet">Move to another PC</button></div></div>
 <main id="stage">
   <div id="view"></div>
+  <div id="desk" hidden><div id="deskText"></div><div id="deskActs"></div><section id="next" aria-label="Pick up where you left off"></section></div>
   <div id="empty"></div>
   <div id="tools"></div>
   <div id="note" role="status" hidden></div>
   <div id="show" hidden></div>
   <div id="layers" hidden><label for="layer">Layers</label><input id="layer" type="range" min="1" step="1"><output id="layerOut"></output></div>
 </main>
-<aside id="panel" aria-label="Version"></aside>
+<aside id="panel" aria-label="File"></aside>
 <dialog id="dlg"></dialog>
-<div id="toast" role="status" aria-live="polite"></div>
+<div id="toast" popover="manual" role="status" aria-live="polite"></div>
 <input id="file" type="file" accept=".stl,.3mf,.obj,.step,.stp,.gcode,.gco,.printbench" hidden>
 <input id="bundle" type="file" accept=".printbench" hidden>
 <input id="photo" type="file" accept="image/jpeg,image/png,image/webp" hidden>

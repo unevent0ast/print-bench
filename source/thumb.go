@@ -2,13 +2,17 @@ package main
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
 	"image"
 	"image/color"
 	"image/png"
 	"math"
+	"net/http"
 	"os"
+	"path/filepath"
+	"strconv"
 )
 
 const thumbW, thumbH = 140, 110 // the size the Adventurer 5M profile asks for
@@ -129,4 +133,45 @@ func addThumb(path string, ts []Tri) error {
 		return err
 	}
 	return os.Rename(path+".tmp", path)
+}
+
+// thumb is the small picture beside a file's name. It's drawn once, then kept until the model is turned or replaced.
+func (a *App) thumb(w http.ResponseWriter, r *http.Request) {
+	n, _ := strconv.Atoi(r.PathValue("n"))
+	p, v, err := a.read(r.PathValue("id"), n)
+	if err != nil {
+		http.Error(w, "not found", 404)
+		return
+	}
+	src := filepath.Join(a.store.vdir(p, v), "model.stl")
+	st, err := os.Stat(src)
+	if err != nil {
+		http.Error(w, "no model", 404)
+		return
+	}
+	t := v.Transform
+	t.Copies = 0
+	k := sha256.Sum256([]byte(fmt.Sprint(p.ID, v.N, t, st.Size(), st.ModTime().UnixNano())))
+	dst := filepath.Join(dataDir(), "thumbs", fmt.Sprintf("%x.png", k[:12]))
+	if _, err := os.Stat(dst); err != nil {
+		a.drawing.Lock()
+		defer a.drawing.Unlock()
+		if _, err := os.Stat(dst); err != nil {
+			ts, err := readSTL(src)
+			if err != nil || len(ts) == 0 {
+				http.Error(w, "no model", 404)
+				return
+			}
+			var pic bytes.Buffer
+			png.Encode(&pic, renderView(t.apply(ts), -35, 32, 112, 88, 3))
+			os.MkdirAll(filepath.Dir(dst), 0o755)
+			if err := os.WriteFile(dst, pic.Bytes(), 0o644); err != nil {
+				w.Header().Set("Content-Type", "image/png")
+				w.Write(pic.Bytes())
+				return
+			}
+		}
+	}
+	w.Header().Set("Cache-Control", "no-cache")
+	http.ServeFile(w, r, dst)
 }

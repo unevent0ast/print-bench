@@ -626,7 +626,7 @@ func (a *App) export(w http.ResponseWriter, r *http.Request) {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	ps, name := a.store.All(), "Print Bench "+time.Now().Format("2006-01-02")
+	ps, name := a.store.All(), "workbench "+time.Now().Format("2006-01-02")
 	need := map[string]bool{}
 	one := r.URL.Query().Get("project")
 	if one != "" {
@@ -775,7 +775,7 @@ func samePreset(a, b Dict) bool {
 func (a *App) merge(path string) (*merged, error) {
 	z, err := zip.OpenReader(path)
 	if err != nil {
-		return nil, bad("this isn't a Print Bench file, or it's damaged")
+		return nil, bad("this isn't a workbench file, or it's damaged")
 	}
 	defer z.Close()
 	files := map[string]*zip.File{}
@@ -806,10 +806,10 @@ func (a *App) merge(path string) (*merged, error) {
 	var bi bundleInfo
 	b, err := read("bundle.json", 4<<20)
 	if err != nil || json.Unmarshal(b, &bi) != nil || bi.Format == 0 {
-		return nil, bad("this isn't a Print Bench file, or it's damaged")
+		return nil, bad("this isn't a workbench file, or it's damaged")
 	}
 	if bi.Format > 1 {
-		return nil, bad("this file came from a newer Print Bench. Update the app on this computer first")
+		return nil, bad("this file came from a newer workbench. Update the app on this computer first")
 	}
 	l, err := a.library()
 	if err != nil {

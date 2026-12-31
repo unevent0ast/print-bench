@@ -186,7 +186,7 @@ func (a *App) finish(outcome string, progress float64) {
 	})
 	a.mu.Unlock()
 	if d.Alerts {
-		notify("Print Bench", text+more)
+		notify("workbench", text+more)
 	}
 	if d.Phone != "" {
 		phone(d.Phone, text+more)
@@ -258,7 +258,7 @@ func phone(topic, text string) error {
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Title", "Print Bench")
+	req.Header.Set("Title", "workbench")
 	res, err := (&http.Client{Timeout: 15 * time.Second}).Do(req)
 	if err != nil {
 		return fmt.Errorf("the alert couldn't be sent. Check your internet connection")
@@ -407,7 +407,7 @@ func (a *App) workRoutes(mux *http.ServeMux, num func(*http.Request) int) {
 		d := a.desk
 		a.mu.Unlock()
 		if d.Alerts {
-			notify("Print Bench", "This is what an alert looks like.")
+			notify("workbench", "This is what an alert looks like.")
 		}
 		if d.Phone != "" {
 			if err := phone(d.Phone, "This is what an alert looks like."); err != nil {

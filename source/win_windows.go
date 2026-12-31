@@ -67,7 +67,7 @@ func ask(title, text string, flags uintptr) int {
 	return int(r)
 }
 
-func alert(text string) { ask("Print Bench", text, 0x30) }
+func alert(text string) { ask("workbench", text, 0x30) }
 
 func dataDir() string  { return filepath.Join(os.Getenv("LOCALAPPDATA"), "PrintBench") }
 func orcaRoot() string { return filepath.Join(os.Getenv("APPDATA"), "OrcaSlicer") }
@@ -124,11 +124,11 @@ func setup(args []string) bool {
 	self, _ := os.Executable()
 	dst := filepath.Join(installDir(), "Print Bench.exe")
 	if len(args) > 0 && args[0] == "--uninstall" {
-		if ask("Print Bench", "Remove Print Bench from this computer?\n\nYour projects and OrcaSlicer profiles will be kept.", 0x24) != 6 {
+		if ask("workbench", "Remove workbench from this computer?\n\nYour projects and OrcaSlicer profiles will be kept.", 0x24) != 6 {
 			return true
 		}
 		quitRunning()
-		ps(`foreach($d in 'Desktop','Programs'){ $f=Join-Path ([Environment]::GetFolderPath($d)) 'Print Bench.lnk'; if(Test-Path -LiteralPath $f){Remove-Item -LiteralPath $f} }`)
+		ps(`foreach($d in 'Desktop','Programs'){ foreach($n in 'workbench.lnk','Print Bench.lnk'){ $f=Join-Path ([Environment]::GetFolderPath($d)) $n; if(Test-Path -LiteralPath $f){Remove-Item -LiteralPath $f} } }`)
 		r := exec.Command("reg", "delete", uninstallKey, "/f")
 		hide(r)
 		r.Run()
@@ -142,11 +142,11 @@ func setup(args []string) bool {
 	if len(args) > 0 && args[0] == "--portable" || samePath(self, dst) {
 		return false
 	}
-	text := "Install Print Bench for your Windows account?\n\nYes: install it and add it to the desktop and Start menu.\nNo: just run it this time."
+	text := "Install workbench for your Windows account?\n\nYes: install it and add it to the desktop and Start menu.\nNo: just run it this time."
 	if _, err := os.Stat(dst); err == nil {
-		text = "Update the Print Bench that's already installed?\n\nYes: replace it with this version. Your projects are kept.\nNo: just run this version this time."
+		text = "Update the workbench that's already installed?\n\nYes: replace it with this version. Your projects are kept.\nNo: just run this version this time."
 	}
-	switch ask("Print Bench", text, 0x23) {
+	switch ask("workbench", text, 0x23) {
 	case 7:
 		return false
 	case 6:
@@ -162,13 +162,13 @@ func setup(args []string) bool {
 		err = os.WriteFile(dst, b, 0o755)
 	}
 	if err != nil {
-		alert("It couldn't be installed: " + err.Error() + "\n\nClose Print Bench if it's open, then try again.")
+		alert("It couldn't be installed: " + err.Error() + "\n\nClose workbench if it's open, then try again.")
 		return true
 	}
-	if ps(`$s=New-Object -ComObject WScript.Shell; foreach($d in 'Desktop','Programs'){ $l=$s.CreateShortcut((Join-Path ([Environment]::GetFolderPath($d)) 'Print Bench.lnk')); $l.TargetPath=$env:PB_EXE; $l.WorkingDirectory=Split-Path $env:PB_EXE; $l.Save() }`, "PB_EXE="+dst) != nil {
+	if ps(`$s=New-Object -ComObject WScript.Shell; foreach($d in 'Desktop','Programs'){ $f=[Environment]::GetFolderPath($d); $o=Join-Path $f 'Print Bench.lnk'; if(Test-Path -LiteralPath $o){Remove-Item -LiteralPath $o}; $l=$s.CreateShortcut((Join-Path $f 'workbench.lnk')); $l.TargetPath=$env:PB_EXE; $l.WorkingDirectory=Split-Path $env:PB_EXE; $l.Save() }`, "PB_EXE="+dst) != nil {
 		alert("Installed, but the shortcuts couldn't be made. The app is in:\n" + dst)
 	}
-	for _, kv := range [][2]string{{"DisplayName", "Print Bench"}, {"DisplayVersion", version}, {"DisplayIcon", dst}, {"UninstallString", `"` + dst + `" --uninstall`}, {"InstallLocation", installDir()}} {
+	for _, kv := range [][2]string{{"DisplayName", "workbench"}, {"DisplayVersion", version}, {"DisplayIcon", dst}, {"UninstallString", `"` + dst + `" --uninstall`}, {"InstallLocation", installDir()}} {
 		r := exec.Command("reg", "add", uninstallKey, "/v", kv[0], "/d", kv[1], "/f")
 		hide(r)
 		r.Run()
@@ -189,9 +189,13 @@ func stampVersion() {
 	if !samePath(self, filepath.Join(installDir(), "Print Bench.exe")) {
 		return
 	}
-	r := exec.Command("reg", "add", uninstallKey, "/v", "DisplayVersion", "/d", version, "/f")
-	hide(r)
-	r.Run()
+	for _, kv := range [][2]string{{"DisplayName", "workbench"}, {"DisplayVersion", version}} {
+		r := exec.Command("reg", "add", uninstallKey, "/v", kv[0], "/d", kv[1], "/f")
+		hide(r)
+		r.Run()
+	}
+	// The app was called Print Bench before 2.0. Its shortcuts take the new name; the program file keeps the old one.
+	go ps(`foreach($d in 'Desktop','Programs'){ $f=[Environment]::GetFolderPath($d); $o=Join-Path $f 'Print Bench.lnk'; if((Test-Path -LiteralPath $o) -and -not (Test-Path -LiteralPath (Join-Path $f 'workbench.lnk'))){Rename-Item -LiteralPath $o 'workbench.lnk'} }`)
 }
 
 // notify shows a Windows notification. The text goes in through the environment, never as code.
