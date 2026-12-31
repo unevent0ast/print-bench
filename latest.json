@@ -1,11 +1,11 @@
 {
- "version": "1.5.1",
+ "version": "1.6.0",
  "file": "Print Bench.exe",
- "sha256": "fdd2a9b51525b766cff11a24dce51410437326af349845f745191597b527566a",
- "size": 10573312,
+ "sha256": "9ed5d7a0628e2fa6498611d0ce67466163023cff957bc50425ed26ec0720ad16",
+ "size": 10587648,
  "notes": [
-  "Big plates are properly shaded in the printer view, so you can tell parts and layers apart",
-  "The print head turns to glass in close-up, and Follow nozzle rides along with it",
-  "New since 1.4: watch prints live on a 3D printer, or simulate any sliced file"
+  "A much more detailed 3D printer, with metal reflections, shadows and a sharper picture",
+  "The printer's own screen shows progress, layer and temperatures",
+  "Ctrl+U checks for an update from anywhere, then Enter installs it"
  ]
 }

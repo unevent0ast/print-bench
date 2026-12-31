@@ -1,42 +1,125 @@
-// A made-up open-frame printer that works the way yours does: the nozzle moves left, right, forward
-// and back at a fixed height, and the plate goes down as the part grows.
+// An open-frame printer of the app's own design. It works the way yours does: the nozzle moves left,
+// right, forward and back at a fixed height, and the plate goes down as the part grows.
 import * as T from './three.module.min.js';
 import {kit} from './viewer.js';
 import {at,strokes} from './timeline.js';
 
-const N=236; // height of the nozzle tip above the bench
-let K,rig=null,head,beam,bed,spool,tube,glow,lamp,strip,screen,sctx,shell=null,core=null,tip=null,tl=null,ln=null,ghost=[],front=[],aim=null,mat,last='',spoolMat,saved=null,m4=new T.Matrix4();
+const N=236; // height of the nozzle tip above the base
+let K,rig=null,head,beam,bed,spool,cable,glow,lamp,key,strip,led,screen,sctx,fans=[],wheels=[],shell=null,core=null,tip=null,tl=null,ln=null,ghost=[],hide=[],aim=null,mat,last='',spoolMat,env=null,m4=new T.Matrix4();
+
+// ---- Small shapes everything is made from ----
+const TAU=Math.PI*2;
+function round(w,d,r){const s=new T.Shape(),x=w/2,y=d/2;r=Math.min(r,x-.01,y-.01);s.moveTo(-x+r,-y);s.lineTo(x-r,-y);s.absarc(x-r,-y+r,r,-Math.PI/2,0);s.lineTo(x,y-r);s.absarc(x-r,y-r,r,0,Math.PI/2);s.lineTo(-x+r,y);s.absarc(-x+r,y-r,r,Math.PI/2,Math.PI);s.lineTo(-x,-y+r);s.absarc(-x+r,-y+r,r,Math.PI,Math.PI*1.5);return s}
+const disc=(r,x=0,y=0)=>{const s=new T.Shape();s.absarc(x,y,r,0,TAU);return s},hole=(r,x,y)=>{const p=new T.Path();p.absarc(x,y,r,0,TAU,true);return p};
+const solid=(s,h,b=1,c=10)=>{const g=new T.ExtrudeGeometry(s,{depth:h-2*b,bevelEnabled:b>0,bevelThickness:b,bevelSize:b,bevelOffset:-b,bevelSegments:3,curveSegments:c});g.translate(0,0,b-h/2);return g};
+// Slotted aluminum bar, the kind machine frames are built from.
+function slotted(s){const a=s/2,q=[[a,-a+1.2],[a,-3.1],[a-1.9,-3.1],[a-1.9,-5.6],[a-4.2,-5.6],[a-6.6,-3.2],[a-6.6,3.2],[a-4.2,5.6],[a-1.9,5.6],[a-1.9,3.1],[a,3.1],[a,a-1.2]],p=[];for(let k=0;k<4;k++){const c=Math.cos(k*Math.PI/2),n=Math.sin(k*Math.PI/2);for(const[x,y]of q)p.push(new T.Vector2(x*c-y*n,x*n+y*c))}return new T.Shape(p)}
+function paint(w,h,f,o={}){const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'),w,h);const t=new T.CanvasTexture(c);t.colorSpace=o.data?T.NoColorSpace:T.SRGBColorSpace;t.anisotropy=8;if(o.repeat){t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(...o.repeat)}return t}
+const grain=(n,lo,hi,rep)=>paint(n,n,(c)=>{const d=c.createImageData(n,n);let a=7;for(let i=0;i<n*n;i++){a=(a*16807)%2147483647;const v=lo+(hi-lo)*(a/2147483647);d.data.set([v,v,v,255],i*4)}c.putImageData(d,0,0)},{data:true,repeat:rep});
+
+function surroundings(R){ // a plain studio for the metal to reflect
+  const s=new T.Scene(),w=(x,y,z,sx,sy,sz,c,e)=>{const m=new T.Mesh(new T.BoxGeometry(sx,sy,sz),new T.MeshBasicMaterial({color:new T.Color(c).multiplyScalar(e)}));m.position.set(x,y,z);s.add(m)};
+  const r=new T.Mesh(new T.SphereGeometry(30,24,16),new T.MeshBasicMaterial({color:0x2b363b,side:T.BackSide}));s.add(r);w(0,0,18,22,22,.5,0xffffff,3.2);w(-20,-8,5,.5,14,12,0xdfefff,3.4);w(20,-6,4,.5,8,14,0xfff1dc,2.2);w(0,24,3,20,.5,5,0xcfe3ee,1.3);w(0,-26,6,9,.5,4,0xffffff,1.6);w(0,0,-14,40,40,.5,0x3a4246,.6);
+  const g=new T.PMREMGenerator(R),t=g.fromScene(s,.03).texture;g.dispose();return t}
+
+// Parts that never move on their own are joined, so the graphics card draws a few big pieces instead of hundreds.
+function join(p){const sets=new Map();for(const o of p.children)if(o.isMesh&&!o.isInstancedMesh&&!o.material.transparent){const k=[o.material.uuid,o.castShadow,hide.includes(o)].join();sets.has(k)?sets.get(k).push(o):sets.set(k,[o])}
+  for(const list of sets.values()){if(list.length<2)continue;const gs=list.map(o=>{o.updateMatrix();return(o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone()).applyMatrix4(o.matrix)}),g=new T.BufferGeometry();
+    for(const[k,n]of[['position',3],['normal',3],['uv',2]]){const a=new Float32Array(gs.reduce((t,x)=>t+x.attributes.position.count*n,0));let i=0;for(const x of gs){a.set(x.attributes[k].array,i);i+=x.attributes.position.count*n}g.setAttribute(k,new T.BufferAttribute(a,n))}
+    const f=list[0],o=new T.Mesh(g,f.material);o.castShadow=f.castShadow;o.receiveShadow=f.receiveShadow;p.add(o);if(hide.includes(f)){hide=hide.filter(x=>!list.includes(x));hide.push(o)}for(const x of list){p.remove(x);x.geometry.dispose()}}}
 
 function build(){
-  rig=new T.Group();ghost=[];front=[];const M=(c,o={})=>new T.MeshStandardMaterial({color:c,roughness:.65,metalness:.1,...o}),frame=M(0x93a2a7),dark=M(0x3a4950),see=(c,o={})=>{const m=M(c,o);ghost.push(m);return m},steel=M(0xa9b5b8,{roughness:.5,metalness:.25}),yellow=M(0xf2c230),black=M(0x151b1e);
-  const box=(w,d,h,m,x,y,z,p=rig)=>{const o=new T.Mesh(new T.BoxGeometry(w,d,h),m);o.position.set(x,y,z);p.add(o);return o};
-  const rod=(r,l,axis,m,x,y,z,p=rig,s=20)=>{const o=new T.Mesh(new T.CylinderGeometry(r,r,l,s),m);if(axis==='x')o.rotation.z=Math.PI/2;if(axis==='z')o.rotation.x=Math.PI/2;o.position.set(x,y,z);p.add(o);return o};
-  box(372,372,60,frame,0,0,-34);box(340,340,6,dark,0,0,-3);for(const a of[-1,1])for(const b of[-1,1]){rod(16,10,'z',black,a*160,b*160,-69);box(24,24,312,frame,a*174,b*174,150)}
-  for(const s of[-1,1]){{const f=box(372,24,24,frame,0,s*174,318);if(s<0)front.push(f)}box(24,372,24,frame,s*174,0,318);rod(4,330,'y',steel,s*158,0,284);box(3,330,6,black,s*150,0,296)}
-  front.push(strip=box(300,6,4,new T.MeshStandardMaterial({color:0x9fb0b5,emissive:0xffffff,emissiveIntensity:0}),0,-160,304));
-  for(const s of[-1,1]){rod(5,290,'z',steel,s*70,158,145);rod(3.5,290,'z',black,s*110,158,145)}
-  beam=new T.Group();rig.add(beam);const rail=see(0xa9b5b8);rod(4,316,'x',rail,0,-7,284,beam);rod(4,316,'x',rail,0,7,284,beam);for(const s of[-1,1])box(26,38,26,dark,s*156,0,284,beam);
-  head=new T.Group();beam.add(head);const body=see(0x3a4950);box(48,42,50,body,0,0,N+44,head);box(50,3,30,see(0xf2c230),0,-22,N+50,head);rod(14,3,'y',see(0x151b1e),0,-24.5,N+44,head,28);box(20,20,13,see(0xa9b5b8),0,0,N+13,head);
-  const cone=new T.Mesh(new T.CylinderGeometry(4.2,.8,7,20),glow=M(0xc79a4a,{metalness:.6,roughness:.35,emissive:0xff5a14,emissiveIntensity:0}));cone.rotation.x=Math.PI/2;cone.position.z=N+3.6;head.add(cone);
-  bed=new T.Group();rig.add(bed);box(236,236,5,steel,0,0,-5.2,bed);box(224,224,2.4,M(0x31424a,{roughness:.95}),0,0,-1.3,bed);const g=new T.GridHelper(220,22,0x6a8089,0x465b64);g.rotation.x=Math.PI/2;bed.add(g);box(200,46,14,dark,0,136,-14,bed);for(const s of[-1,1])box(22,22,30,dark,s*70,158,-14,bed);
-  // spool, on the left
-  box(24,40,14,frame,-196,40,190);rod(9,80,'x',dark,-226,40,190);spool=new T.Group();spool.position.set(-232,40,190);rig.add(spool);spoolMat=M(0xf2c230,{roughness:.5});
-  for(const s of[-1,1]){const f=new T.Mesh(new T.CylinderGeometry(94,94,3,48),black);f.rotation.z=Math.PI/2;f.position.x=s*30;spool.add(f);for(let k=0;k<3;k++){const h=new T.Mesh(new T.CylinderGeometry(17,17,3.4,20),frame);h.rotation.z=Math.PI/2;h.position.set(s*30,Math.cos(k*2.094)*58,Math.sin(k*2.094)*58);spool.add(h)}}
-  const coil=new T.Mesh(new T.CylinderGeometry(1,1,56,48),spoolMat);coil.rotation.z=Math.PI/2;spool.add(coil);spool.userData.coil=coil;
-  tube=new T.Mesh(new T.BufferGeometry(),M(0xdfe7e8,{transparent:true,opacity:.75}));rig.add(tube);
-  // little screen
-  const cv=document.createElement('canvas');cv.width=320;cv.height=160;sctx=cv.getContext('2d');screen=new T.CanvasTexture(cv);screen.colorSpace=T.SRGBColorSpace;box(112,8,56,black,104,-187,-32);const s=new T.Mesh(new T.PlaneGeometry(100,50),new T.MeshBasicMaterial({map:screen}));s.rotation.x=Math.PI/2;s.position.set(104,-191.2,-32);rig.add(s);
-  lamp=new T.PointLight(0xffffff,0,900,1.2);lamp.position.set(0,-120,290);rig.add(lamp);
-  mat=M(0xf2c230,{roughness:.55});
+  rig=new T.Group();ghost=[];hide=[];fans=[];wheels=[];
+  const M=(c,o={})=>new T.MeshStandardMaterial({color:c,roughness:.55,metalness:0,...o}),see=(c,o)=>{const m=M(c,o);ghost.push(m);return m};
+  const rough=grain(128,120,255,[3,3]),alu=M(0xb9c2c6,{metalness:.92,roughness:.36}),frame=M(0xa7b3b8,{metalness:.8,roughness:.4}),chrome=M(0xe3e9eb,{metalness:1,roughness:.14}),dark=M(0x1d2427,{roughness:.62,roughnessMap:rough}),shellM=M(0x3b474d,{roughness:.48}),yellow=M(0xf2b91d,{roughness:.38}),rubber=M(0x101416,{roughness:.95}),brass=M(0xd2a24a,{metalness:.95,roughness:.28}),bolt=M(0x8d979b,{metalness:.95,roughness:.3});
+  const put=(g,m,x=0,y=0,z=0,p=rig,rx=0,ry=0,rz=0)=>{const o=new T.Mesh(g,m);o.position.set(x,y,z);o.rotation.set(rx,ry,rz);o.castShadow=o.receiveShadow=true;p.add(o);return o};
+  const slab=(w,d,h,r,m,x,y,z,p,b=1.2)=>put(solid(round(w,d,r),h,b),m,x,y,z,p);
+  const rod=(r,l,ax,m,x,y,z,p,n=28)=>put(new T.CylinderGeometry(r,r,l,n),m,x,y,z,p,ax==='z'?Math.PI/2:0,0,ax==='x'?Math.PI/2:0);
+  const screw=(x,y,z,ax,p=rig,r=3.2)=>{const g=solid(Object.assign(disc(r),{holes:[(()=>{const h=new T.Path();for(let k=0;k<6;k++){const a=k*TAU/6;h[k?'lineTo':'moveTo'](Math.cos(-a)*r*.55,Math.sin(-a)*r*.55)}h.closePath();return h})()]}),2.6,.35,16);const o=put(g,bolt,x,y,z,p);if(ax==='y')o.rotation.x=Math.PI/2;if(ax==='x')o.rotation.y=Math.PI/2;return o};
+
+  // Base
+  slab(392,392,52,26,shellM,0,0,-38,rig,3);slab(396,396,3,27,yellow,0,0,-9.5,rig,.6);slab(388,388,6,25,dark,0,0,-5,rig,1.5);
+  for(const a of[-1,1])for(const b of[-1,1]){rod(17,12,'z',rubber,a*158,b*158,-69);rod(11,3,'z',alu,a*158,b*158,-63)}
+  for(let k=0;k<11;k++)slab(4,2.4,22,1,rubber,-150+k*9,-196.4,-40,rig,.4);
+  const plate=paint(512,96,(c,w,h)=>{c.clearRect(0,0,w,h);c.fillStyle='#e9eeec';c.font='600 58px Bahnschrift,"Segoe UI",sans-serif';c.textBaseline='middle';c.fillText('Print Bench',6,h/2)});put(new T.PlaneGeometry(92,17),new T.MeshBasicMaterial({map:plate,transparent:true}),12,-196.3,-40,rig,Math.PI/2).castShadow=false;
+
+  // Frame
+  const up=solid(slotted(26),318,.3,4),across=solid(slotted(26),346,.3,4);
+  for(const a of[-1,1])for(const b of[-1,1]){put(up,frame,a*180,b*180,157);const c=slab(38,38,34,8,dark,a*180,b*180,326,rig,2);if(b<0)hide.push(c);slab(38,38,12,8,dark,a*180,b*180,4,rig,1.5);screw(a*180,b*193.6,10,'y');screw(a*180,b*180,343.4,'z',rig,4.5);const s=screw(a*199.6,b*180,326,'x');if(b<0)hide.push(s)}
+  for(const s of[-1,1]){const f=put(across,frame,0,s*180,326,rig,0,Math.PI/2);if(s<0)hide.push(f);put(across,frame,s*180,0,326,rig,Math.PI/2)}
+  // back panel
+  {const s=round(330,300,8);for(let r=0;r<5;r++)for(let k=0;k<9;k++)s.holes.push(hole(4.2,-96+k*24+(r%2)*12,-62-r*19));put(solid(s,3,.6,8),M(0x465258,{metalness:.4,roughness:.55}),0,186,158,rig,Math.PI/2)}
+  strip=slab(286,9,5,2,new T.MeshStandardMaterial({color:0xdde6e8,emissive:0xf4fbff,emissiveIntensity:0,roughness:.4}),0,-172,311,rig,.8);hide.push(strip);
+
+  // Rails, belts and motors
+  const rail=(l,p,x,y,z,m)=>{const s=new T.Shape([[-5,-5],[5,-5],[5,-1],[3.6,.6],[3.6,2.2],[5,3.8],[5,5],[-5,5],[-5,3.8],[-3.6,2.2],[-3.6,.6],[-5,-1]].map(q=>new T.Vector2(...q))),o=put(solid(s,l,.2,3),m,x,y,z,p);return o};
+  const beltTex=paint(16,16,(c)=>{c.fillStyle='#14191b';c.fillRect(0,0,16,16);c.fillStyle='#30383c';c.fillRect(0,0,8,16)},{repeat:[90,1]}),beltM=new T.MeshStandardMaterial({map:beltTex,roughness:.85});
+  for(const s of[-1,1]){slab(16,344,10,2,alu,s*160,0,300);rail(338,rig,s*160,0,290,chrome).rotation.x=Math.PI/2;
+    for(const q of[-6,6]){const b=put(new T.BoxGeometry(322,1.6,6),beltM,s*143+q,0,300+q*.6,rig,0,0,Math.PI/2);b.castShadow=false}
+    // motor and pulleys
+    slab(42,42,40,5,dark,s*146,150,336,rig,1.5);slab(42.4,42.4,8,5,alu,s*146,150,314,rig,1);
+    for(const y of[-158,150]){const w=new T.Group();w.position.set(s*143,y,300);rig.add(w);rod(8.5,9,'z',alu,0,0,0,w);for(const z of[-4.6,4.6])rod(10.5,1.2,'z',chrome,0,0,z,w);for(let k=0;k<3;k++)rod(1.7,10.6,'z',rubber,Math.cos(k*TAU/3)*5.4,Math.sin(k*TAU/3)*5.4,0,w,12);wheels.push(w)}}
+
+  // The bar that carries the print head
+  beam=new T.Group();rig.add(beam);const bar=see(0xa7b3b8,{metalness:.8,roughness:.38}),railM=see(0xe3e9eb,{metalness:1,roughness:.16}),blk=see(0x2a3338,{roughness:.5});
+  put(solid(slotted(20),300,.3,3),bar,0,6,288,beam,0,Math.PI/2);rail(292,beam,0,-9,288,railM).rotation.set(Math.PI/2,Math.PI/2,0,'YXZ');
+  for(const s of[-1,1]){slab(34,58,12,4,blk,s*158,0,279,beam,1.2);slab(30,44,10,3,alu,s*160,0,288,beam,1);for(const y of[-14,14])screw(s*158,y,272.6,'z',beam,2.6)}
+
+  // Print head
+  head=new T.Group();beam.add(head);const hs=see(0x2f3a40,{roughness:.42}),hy=see(0xf2b91d,{roughness:.34}),hd=see(0x14191c,{roughness:.7}),hf=see(0xb9c2c6,{metalness:.9,roughness:.3}),hc=see(0xe3e9eb,{metalness:1,roughness:.15});
+  slab(30,16,26,3,hf,0,-14,288,head,1);slab(56,44,58,9,hs,0,-38,N+58,head,3);slab(58.6,30,5,8,hy,0,-41,N+84,head,1.2);
+  {const f=round(46,46,7);f.holes.push(hole(19,0,0));put(solid(f,5,1,24),hy,0,-61,N+58,head,Math.PI/2)}
+  const ring=new T.Mesh(new T.TorusGeometry(19.5,1.1,10,48),hd);ring.rotation.x=Math.PI/2;ring.position.set(0,-63.6,N+58);head.add(ring);
+  const fan=new T.Group();fan.position.set(0,-59.5,N+58);head.add(fan);rod(6.5,4,'y',hd,0,0,0,fan);for(let k=0;k<7;k++){const s=new T.Shape();s.moveTo(5,-1.5);s.quadraticCurveTo(12,-6,18,-3.5);s.lineTo(18,3.5);s.quadraticCurveTo(11,2.5,5,2.5);const b=put(solid(s,1,.2,6),hd,0,0,0,fan,Math.PI/2+.42);const w=new T.Group();w.rotation.y=k*TAU/7;fan.remove(b);w.add(b);fan.add(w)}fans.push(fan);
+  for(const s of[-1,1]){const d=new T.Shape([[0,0],[9,0],[9,-26],[2,-34],[-5,-34],[-1,-24]].map(q=>new T.Vector2(q[0],q[1])));const o=put(solid(d,20,1,3),hs,s*28,-38,N+36,head,Math.PI/2);if(s<0)o.rotation.y=Math.PI}
+  for(let k=0;k<6;k++)rod(10.5,1.5,'z',hf,0,-38,N+17.5+k*2.6,head,32);rod(4,20,'z',hf,0,-38,N+22,head);
+  slab(20,17,10,2,see(0xd8dee0,{metalness:.7,roughness:.35}),0,-38,N+10.5,head,.8);
+  glow=brass.clone();glow.emissive=new T.Color(0xff5410);glow.emissiveIntensity=0;put(new T.CylinderGeometry(4.6,4.6,2.6,6),glow,0,-38,N+4.7,head,Math.PI/2);put(new T.CylinderGeometry(4.1,.55,3.6,24),glow,0,-38,N+1.8,head,Math.PI/2);
+  led=put(new T.CylinderGeometry(1.6,1.6,1,16),new T.MeshStandardMaterial({color:0x334,emissive:0x5fe08a,emissiveIntensity:1.4}),21,-60.6,N+79,head);
+  // everything above is drawn around y=-38, so bring the nozzle back over the point it prints
+  head.children.forEach(o=>o.position.y+=0);beam.userData.lead=38;
+
+  // Plate and what lifts it
+  bed=new T.Group();rig.add(bed);
+  const top=paint(1024,1024,(c,w)=>{c.fillStyle='#39454b';c.fillRect(0,0,w,w);c.strokeStyle='rgba(196,214,220,.13)';c.lineWidth=1.5;for(let k=0;k<=22;k++){const v=22+k*(w-44)/22;c.beginPath();c.moveTo(v,22);c.lineTo(v,w-22);c.moveTo(22,v);c.lineTo(w-22,v);c.stroke()}c.strokeStyle='rgba(214,228,232,.42)';c.lineWidth=3;c.strokeRect(22,22,w-44,w-44);c.beginPath();c.moveTo(w/2-16,w/2);c.lineTo(w/2+16,w/2);c.moveTo(w/2,w/2-16);c.lineTo(w/2,w/2+16);c.stroke();c.fillStyle='rgba(214,228,232,.4)';c.font='600 24px Bahnschrift,"Segoe UI",sans-serif';c.fillText('220 x 220',34,w-34)});
+  const sheet=M(0xffffff,{map:top,roughness:.82,metalness:.05,bumpMap:grain(256,0,255,[5,5]),bumpScale:.35});
+  slab(236,236,5,8,alu,0,0,-5.2,bed,1);slab(230,230,1.8,7,M(0x596469,{metalness:.5,roughness:.5}),0,0,-1.6,bed,.4);const pl=put(new T.PlaneGeometry(229,229),sheet,0,0,-.62,bed);pl.castShadow=false;slab(46,16,1.8,5,M(0x596469,{metalness:.5,roughness:.5}),0,-120,-1.6,bed,.4);
+  slab(30,250,14,4,shellM,-72,12,-17,bed,2);slab(30,250,14,4,shellM,72,12,-17,bed,2);slab(210,30,18,5,shellM,0,136,-17,bed,2);
+  for(const a of[-1,1])for(const b of[-1,1]){rod(4.4,7,'z',yellow,a*72,b*92,-11,bed,20)}
+  for(const s of[-1,1]){rod(13,30,'z',alu,s*72,158,-17,bed);rod(9,34,'z',brass,s*108,158,-17,bed);slab(110,34,16,6,shellM,s*88,156,-17,bed,2)}
+  const thread=paint(8,16,(c)=>{const g=c.createLinearGradient(0,0,0,16);g.addColorStop(0,'#fff');g.addColorStop(.5,'#444');g.addColorStop(1,'#fff');c.fillStyle=g;c.fillRect(0,0,8,16)},{data:true,repeat:[1,74]});
+  for(const s of[-1,1]){rod(6,300,'z',chrome,s*72,158,152);put(new T.CylinderGeometry(4.2,4.2,300,24),M(0x9da7ab,{metalness:.95,roughness:.35,bumpMap:thread,bumpScale:1.6}),s*108,158,152,rig,Math.PI/2);slab(24,24,16,4,dark,s*108,158,4,rig,1.5);slab(24,24,12,4,dark,s*72,158,303,rig,1.5)}
+
+  // Spool
+  const S=new T.Vector3(-238,46,196);slab(12,60,30,5,shellM,-199,46,196,rig,2);rod(10,86,'x',alu,-236,46,196);rod(16,5,'x',yellow,-281,46,196);
+  spool=new T.Group();spool.position.copy(S);rig.add(spool);spoolMat=M(0xf2c230,{roughness:.42,bumpMap:paint(4,64,(c)=>{const g=c.createLinearGradient(0,0,0,64);g.addColorStop(0,'#000');g.addColorStop(.5,'#fff');g.addColorStop(1,'#000');c.fillStyle=g;c.fillRect(0,0,4,64)},{data:true,repeat:[1,32]}),bumpScale:2});
+  const fl=disc(96);for(let k=0;k<6;k++){const a=k*TAU/6,h=new T.Path();h.absarc(0,0,80,a+.2,a+TAU/6-.2);h.absarc(0,0,42,a+TAU/6-.32,a+.32,true);h.closePath();fl.holes.push(h)}fl.holes.push(hole(12,0,0));const flg=solid(fl,3.6,.8,40),flm=M(0x23292c,{roughness:.45});
+  for(const s of[-1,1])put(flg,flm,s*31,0,0,spool,0,Math.PI/2);rod(30,58,'x',flm,0,0,0,spool,40);
+  const coil=new T.Mesh(new T.CylinderGeometry(1,1,58,72,1),spoolMat);coil.rotation.z=Math.PI/2;coil.castShadow=coil.receiveShadow=true;spool.add(coil);spool.userData.coil=coil;
+
+  cable=new T.Group();rig.add(cable);cable.userData={feed:new T.Mesh(new T.BufferGeometry(),new T.MeshStandardMaterial({color:0xf0f5f6,roughness:.25,transparent:true,opacity:.62})),loom:new T.Mesh(new T.BufferGeometry(),M(0x171c1f,{roughness:.8,bumpMap:grain(64,0,255,[40,4]),bumpScale:1}))};for(const o of[cable.userData.feed,cable.userData.loom]){o.castShadow=true;cable.add(o)}
+
+  // Screen, on a tilted pod
+  const pod=new T.Group();pod.position.set(118,-206,-26);pod.rotation.x=Math.PI/2-.42;rig.add(pod);slab(134,76,16,9,shellM,0,0,-8,pod,3);slab(128,70,2.4,7,rubber,0,0,1,pod,.8);
+  const cv=document.createElement('canvas');cv.width=768;cv.height=400;sctx=cv.getContext('2d');screen=new T.CanvasTexture(cv);screen.colorSpace=T.SRGBColorSpace;screen.anisotropy=8;const sm=new T.MeshBasicMaterial({map:screen,toneMapped:false});const sc=new T.Mesh(new T.PlaneGeometry(119,62),sm);sc.position.z=2.4;pod.add(sc);slab(110,26,26,6,shellM,118,-196,-48,rig,2);
+
+  // Bench top with a soft edge, and the lights
+  const fade=paint(512,512,(c,w)=>{const g=c.createRadialGradient(w/2,w/2,w*.12,w/2,w/2,w/2);g.addColorStop(0,'rgba(74,92,100,.95)');g.addColorStop(.55,'rgba(52,67,74,.6)');g.addColorStop(1,'rgba(16,25,29,0)');c.fillStyle=g;c.fillRect(0,0,w,w)});
+  const desk=new T.Mesh(new T.PlaneGeometry(1700,1700),new T.MeshStandardMaterial({map:fade,transparent:true,roughness:.85,depthWrite:false}));desk.position.z=-75.2;desk.receiveShadow=true;desk.renderOrder=-1;rig.add(desk);
+  key=new T.DirectionalLight(0xfff6ea,2.7);key.position.set(-260,-420,620);key.target.position.set(0,0,120);key.castShadow=true;key.shadow.mapSize.set(2048,2048);Object.assign(key.shadow.camera,{left:-380,right:380,top:380,bottom:-380,near:200,far:1300});key.shadow.radius=5;key.shadow.bias=-.0006;key.shadow.normalBias=.6;rig.add(key,key.target);
+  const rim=new T.DirectionalLight(0x9fd0ea,1.1);rim.position.set(420,380,330);rig.add(rim);
+  lamp=new T.PointLight(0xf4fbff,0,700,1.1);lamp.position.set(0,-120,300);rig.add(lamp);
+  mat=M(0xffffff,{roughness:.46});
+  for(const p of[rig,beam,head,bed,spool,...wheels,...fans])join(p);
 }
 
 export function show(on){
-  K=K||kit();if(on){if(!rig)build();if(!saved)saved=K.bed.visible;K.bed.visible=false;if(!rig.parent)K.scene.add(rig);K.quiet(true)}
-  else if(rig?.parent){K.scene.remove(rig);K.bed.visible=true;saved=null;K.quiet(false);drop();K.draw()}}
+  K=K||kit();if(on){if(!rig)build();if(!env)env=surroundings(K.R);if(!rig.parent)K.scene.add(rig);K.bed.visible=false;K.studio(env);K.quiet(true)}
+  else if(rig?.parent){K.scene.remove(rig);K.bed.visible=true;K.studio(null);K.quiet(false);drop();K.draw()}}
 function drop(){for(const o of[shell,core,tip])if(o){bed.remove(o);o.geometry.dispose();o.dispose?.()}shell=core=tip=null;tl=ln=aim=null}
 
-// A stroke of plastic: top and four sides. Nobody sees the underside.
-const bar=()=>{const g=new T.BoxGeometry(1,1,1);g.translate(.5,0,-.5);const ix=[...g.index.array];ix.splice(30,6);g.setIndex(ix);return g};
+// A stroke of plastic: top, sides and ends. The edges are lit as if rounded, so each one reads as a bead.
+const bar=()=>{const g=new T.BufferGeometry(),q=.72;g.setAttribute('position',new T.Float32BufferAttribute([0,-.5,0,1,-.5,0,1,.5,0,0,.5,0,0,-.5,-1,1,-.5,-1,1,.5,-1,0,.5,-1],3));g.setAttribute('normal',new T.Float32BufferAttribute([0,-q,.7,0,-q,.7,0,q,.7,0,q,.7,0,-1,-.15,0,-1,-.15,0,1,-.15,0,1,-.15],3));g.setIndex([0,1,2,0,2,3,0,4,5,0,5,1,3,2,6,3,6,7,1,5,6,1,6,2,0,3,7,0,7,4]);return g};
 const DEEP=90000; // most inside strokes to draw at once
 // The outside is drawn for the whole part. The inside is only drawn for the newest layers, because the rest is covered.
 export function load(line,o={}){
@@ -46,8 +129,8 @@ export function load(line,o={}){
   const fill=(m,a,b,list)=>{for(let k=a;k<b;k++){const i=list[k]*7;m.setMatrixAt(k-a,lay(s[i],s[i+1],s[i+2],s[i+3],s[i+4],s[i+5]));m.setColorAt(k-a,tint(s[i+6],s[i+4],s[i+5]))}m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true};
   shell=new T.InstancedMesh(bar(),mat,Math.max(outs.length,1));fill(shell,0,outs.length,outs);shell.userData={list:Uint32Array.from(outs)};
   core=new T.InstancedMesh(bar(),mat,Math.max(1,Math.min(ins.length,DEEP)));core.userData={list:Uint32Array.from(ins),a:-1,b:-1,fill};
-  for(const m of[shell,core]){m.frustumCulled=false;bed.add(m)}
-  tip=new T.InstancedMesh(bar(),mat,1);tip.frustumCulled=false;bed.add(tip);tip.userData={tint};
+  shell.castShadow=outs.length<120000;for(const m of[shell,core]){m.receiveShadow=true;m.frustumCulled=false;bed.add(m)}
+  tip=new T.InstancedMesh(bar(),mat,1);tip.receiveShadow=true;tip.frustumCulled=false;bed.add(tip);tip.userData={tint};
   let a=1e9,b=-1e9,cc=1e9,d=-1e9,h=0;for(let i=0;i<n;i++){const k=i*7;if(s[k+6]===3)continue;a=Math.min(a,s[k+2]);b=Math.max(b,s[k+2]);cc=Math.min(cc,s[k+3]);d=Math.max(d,s[k+3]);h=Math.max(h,s[k+4])}
   line.box=n&&b>a?{x:(a+b)/2,y:(cc+d)/2,r:Math.max(b-a,d-cc,h,15)}:{x:0,y:0,r:60};last='';line.drawn={outside:outs.length,inside:ins.length,pieces:line.seg.length/7}}
 // How many strokes on a list are finished, given how many pieces of the file are.
@@ -55,27 +138,29 @@ function upto(list,done){let lo=0,hi=list.length;while(lo<hi){const m=(lo+hi)>>1
 function lay(x0,y0,x1,y1,z,h){const l=Math.hypot(x1-x0,y1-y0)||.001,c=(x1-x0)/l,s=(y1-y0)/l,w=.44;return m4.set(c*(l+w*.3),-s*w,0,x0-c*w*.15,s*(l+w*.3),c*w,0,y0-s*w*.15,0,0,h,z,0,0,0,1)}
 
 export function look(how){K=K||kit();const b=tl?.box||{x:0,y:0,r:60},near=how!=='whole';
-  for(const m of ghost){m.transparent=near;m.opacity=near?.28:1;m.depthWrite=!near;m.needsUpdate=true}for(const o of front)o.visible=!near;if(tube)tube.visible=!near;aim=null;
+  for(const m of ghost){m.transparent=near;m.opacity=near?.16:1;m.depthWrite=!near;m.needsUpdate=true}for(const o of hide)o.visible=!near;if(cable)cable.visible=!near;head?.traverse(o=>{if(o.isMesh&&o.material!==glow)o.castShadow=!near});beam?.traverse(o=>{if(o.isMesh&&ghost.includes(o.material))o.castShadow=!near});aim=null;
   if(how==='close'){const d=Math.max(95,b.r*1.75);K.view([b.x,b.y,N-6],[b.x+d*.42,b.y-d*.86,N+d*.6])}
   else if(how==='follow'){const p=pose||{x:0,y:0};aim={x:p.x,y:p.y};K.view([p.x,p.y,N-3],[p.x+34,p.y-62,N+46])}
-  else K.view([-28,0,84],[455,-960,410])}
+  else K.view([-20,0,78],[520,-960,400])}
 
-let roll=0,pose=null;
+let roll=0,pose=null,when=0;
 export function place(t,s={}){
-  if(!rig)return;let x=0,y=95,z=pose?.z??0,p=null;
+  if(!rig)return;let x=0,y=95,z=pose?.z??0,p=null;const now=performance.now(),dt=Math.min(.1,(now-when)/1000);when=now;
   if(tl&&s.active!==false){p=at(tl,t);x=p.x;y=p.y;z=p.z}
-  x=Math.max(-118,Math.min(118,x));y=Math.max(-118,Math.min(118,y));pose={x,y,z};
-  beam.position.y=y;head.position.x=x;bed.position.z=N-z;
+  x=Math.max(-118,Math.min(118,x));y=Math.max(-118,Math.min(118,y));const was=pose;pose={x,y,z};
+  beam.position.y=y+38;head.position.x=x;bed.position.z=N-z;
+  if(was)wheels.forEach((w,i)=>w.rotation.z+=((i<2?1:-1)*(x-was.x)+(y-was.y))/9);
   if(shell){const n=p?p.done:0;shell.count=upto(shell.userData.list,n);
     const u=core.userData,e=upto(u.list,n);if(e<u.b||e>u.b||u.a<0){const cap=core.instanceMatrix.count;let a=Math.max(0,e-cap);if(u.a>=0&&e>=u.a&&e-u.a<=cap){}else{const back=Math.max(0,e-Math.floor(cap*.6));u.a=cap>=u.list.length?0:back;u.fill(core,u.a,Math.min(u.list.length,u.a+cap),u.list)}u.b=e}core.count=Math.max(0,e-u.a);
     tip.visible=!!(p&&p.printing&&p.u>0);if(tip.visible){let lo=0,hi=ln.from.length-1;while(lo<hi){const m=(lo+hi+1)>>1;ln.from[m]<=n?lo=m:hi=m-1}const q=lo*7,sg=ln.seg;if(sg[q]===undefined)tip.visible=false;else{tip.setMatrixAt(0,lay(sg[q],sg[q+1],p.x,p.y,sg[q+4],sg[q+5]));tip.setColorAt(0,tip.userData.tint(sg[q+6],sg[q+4],sg[q+5]));tip.instanceMatrix.needsUpdate=true;tip.instanceColor.needsUpdate=true}}}
-  const hot=Math.max(0,Math.min(1,((s.nozzle??(s.active===false?20:220))-60)/180));glow.emissiveIntensity=hot*1.3;
-  strip.material.emissiveIntensity=s.light?1.4:0;lamp.intensity=s.light?500:0;
-  if(p?.printing&&!s.still)roll+=.004;spool.rotation.x=roll;const fill=Math.max(.05,Math.min(1,s.spool??.7));spool.userData.coil.scale.set(34+54*fill,1,34+54*fill);
-  const top=34+54*fill,curve=new T.CubicBezierCurve3(new T.Vector3(-232,40,190+top),new T.Vector3(-225,20,430),new T.Vector3(x-20,y,N+230),new T.Vector3(x,y,N+68));tube.geometry.dispose();tube.geometry=new T.TubeGeometry(curve,28,1.8,6);
-  const txt=(s.title||'')+'|'+(s.line||'')+'|'+Math.round((s.share||0)*100);if(txt!==last){last=txt;const c=sctx;c.fillStyle='#10242b';c.fillRect(0,0,320,160);c.fillStyle='#e6eeec';c.font='600 26px Bahnschrift, "Segoe UI", sans-serif';c.fillText((s.title||'').slice(0,20),18,42);c.font='22px Bahnschrift, "Segoe UI", sans-serif';c.fillStyle='#a3b3b5';c.fillText((s.line||'').slice(0,26),18,78);c.fillStyle='#2c424b';c.fillRect(18,104,284,24);c.fillStyle='#f2c230';c.fillRect(18,104,284*Math.max(0,Math.min(1,s.share||0)),24);screen.needsUpdate=true}
+  const hot=Math.max(0,Math.min(1,((s.nozzle??(s.active===false?20:220))-60)/180));glow.emissiveIntensity=hot*.16;
+  strip.material.emissiveIntensity=s.light?2.2:0;lamp.intensity=s.light?160:0;if(!s.still||hot>.5)for(const f of fans)f.rotation.y+=dt*(s.still?5:16);led.material.emissive.set(s.still?0xf2b91d:0x5fe08a);
+  if(p?.printing&&!s.still)roll+=.004;spool.rotation.x=roll;const fill=Math.max(.05,Math.min(1,s.spool??.7)),r=32+58*fill;spool.userData.coil.scale.set(r,1,r);
+  if(cable.visible){const hx=x,hy=y+4,u=cable.userData,V=(a,b,c)=>new T.Vector3(a,b,c);u.feed.geometry.dispose();u.feed.geometry=new T.TubeGeometry(new T.CubicBezierCurve3(V(-238,46-r,196),V(-238,-70-r*.3,470),V(hx-40,hy,520),V(hx,hy-4,N+86)),40,1.9,8);u.loom.geometry.dispose();u.loom.geometry=new T.TubeGeometry(new T.CubicBezierCurve3(V(60,186,300),V(60,200,430),V(hx+30,hy+40,440),V(hx+12,hy+8,N+84)),36,4,8)}
+  const pct=Math.round((s.share||0)*100),txt=[s.title,s.line,pct,s.nozzleText,s.still].join('|');if(txt!==last){last=txt;const c=sctx,f='Bahnschrift,"Segoe UI",sans-serif';c.fillStyle='#0d1a1f';c.fillRect(0,0,768,400);c.lineCap='round';c.lineWidth=30;c.strokeStyle='#22363e';c.beginPath();c.arc(186,200,120,0,TAU);c.stroke();if(pct>0){c.strokeStyle='#f2b91d';c.beginPath();c.arc(186,200,120,-Math.PI/2,-Math.PI/2+TAU*Math.min(1,s.share));c.stroke()}
+    c.fillStyle='#eef4f2';c.textAlign='center';c.textBaseline='middle';c.font='600 76px '+f;c.fillText(pct+'%',186,206);c.textAlign='left';c.font='600 50px '+f;c.fillText((s.title||'').slice(0,17),358,118);c.fillStyle='#a3b8be';c.font='38px '+f;c.fillText((s.line||'').slice(0,22),358,184);c.fillStyle='#22363e';c.fillRect(358,232,372,3);c.fillStyle='#ff9a5c';c.font='600 40px '+f;c.fillText(s.nozzleText||'',358,288);screen.needsUpdate=true}
   if(aim){const f=s.still?1:.1,dx=(x-aim.x)*f,dy=(y-aim.y)*f;aim.x+=dx;aim.y+=dy;K.shift(dx,dy)}
   K.draw()}
-export const ease=()=>K?.ease();
+export const ease=()=>{K?.ease();if(key){key.castShadow=false}};
 export const drawn=()=>tl?.drawn;
 export const touched=()=>!!K?.touched();
