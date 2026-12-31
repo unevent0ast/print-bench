@@ -1,9 +1,9 @@
 {
- "version": "2.4.5",
+ "version": "2.4.6",
  "file": "Print Bench.exe",
- "sha256": "1407c961b1d9fd699a518e6ff573b7c84fbf9118f13f6a5ed682e5b19807e660",
+ "sha256": "a25f2b822c1875738f746943404474f7ab51ce7207fedc2475ef20e22e9ab391",
  "size": 11035648,
  "notes": [
-  "The printer has a single frame, and the moving arm rides on rails on top of it"
+  "The printer is tall again, with the moving arm mounted inside the frame, straight onto the top bars"
  ]
 }

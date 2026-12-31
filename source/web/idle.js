@@ -4,7 +4,7 @@
 import {timeline} from './timeline.js';
 
 const LAYER=.5,TALL=9,LONG=960; // mm, layers, seconds
-const AT=[0,-14],TURN=.29; // turned to face the first screen's camera
+const AT=[0,4],TURN=.29; // turned to face the first screen's camera
 let made=null;
 export function wordmark(){return made??=fetch('wordmark.json').then(r=>r.json()).then(({line,parts})=>{
   const c=Math.cos(TURN),s=Math.sin(TURN),out=['G90','M83'],P=(x,y)=>`X${(x*c-y*s+AT[0]).toFixed(2)} Y${(x*s+y*c+AT[1]).toFixed(2)}`;

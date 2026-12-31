@@ -4,8 +4,8 @@ import * as T from './three.module.min.js';
 import {kit} from './viewer.js';
 import {at,strokes,ROLES} from './timeline.js';
 
-const TOP=259,BELT=374; // the frame's top bars, and the length of a belt's straight run
-const N=236; // height of the nozzle tip above the base
+const TOP=392,BELT=294; // the frame's top bars, and the length of a belt's straight run
+const N=340; // height of the nozzle tip above the base
 let under=false,below,grid0,byType=false,belts=[],reelC,reelT,K,rig=null,head,beam,bed,spool,cable,glow,lamp,key,strip,led,screen,sctx,fans=[],wheels=[],shell=null,core=null,tip=null,tl=null,ln=null,ghost=[],hide=[],aim=null,plate,mats,mode='',mat,last='',spoolMat,env=null,m4=new T.Matrix4();
 
 // ---- Small shapes everything is made from ----
@@ -46,35 +46,36 @@ function build(){
 
   // Frame
   const up=solid(slotted(26),TOP-8,.3,4),across=solid(round(26,26,4),346,.6,4);
-  for(const a of[-1,1])for(const b of[-1,1]){put(up,frame,a*180,b*180,(TOP-12)/2);const c=slab(38,38,35,8,dark,a*180,b*180,TOP-3,rig,2);if(b<0)hide.push(c);slab(38,38,12,8,dark,a*180,b*180,4,rig,1.5);screw(a*180,b*193.6,10,'y');const s=screw(a*199.6,b*180,TOP-4,'x');if(b<0)hide.push(s)}
+  for(const a of[-1,1])for(const b of[-1,1]){put(up,frame,a*180,b*180,(TOP-12)/2);const c=slab(38,38,34,8,dark,a*180,b*180,TOP,rig,2);if(b<0)hide.push(c);slab(38,38,12,8,dark,a*180,b*180,4,rig,1.5);screw(a*180,b*193.6,10,'y');screw(a*180,b*180,TOP+17.4,'z',rig,4.5);const s=screw(a*199.6,b*180,TOP,'x');if(b<0)hide.push(s)}
   for(const q of[-1,1]){const f=put(across,frame,0,q*180,TOP,rig,0,Math.PI/2);if(q<0)hide.push(f)} // the closed top keeps the posts square
   for(const s of[-1,1]){put(across,frame,s*180,0,TOP,rig,Math.PI/2)}
   // back panel
-  {const s=round(334,TOP-17,6);for(let r=0;r<5;r++)for(let k=0;k<9;k++)s.holes.push(hole(4.2,-96+k*24+(r%2)*12,62-r*25));put(solid(s,3,.6,8),M(0x465258,{metalness:.4,roughness:.55}),0,186,(TOP-13)/2,rig,Math.PI/2)}
-  strip=slab(286,9,5,2,new T.MeshStandardMaterial({color:0xdde6e8,emissive:0xf4fbff,emissiveIntensity:0,roughness:.4}),0,164,TOP+4,rig,.8);
+  {const s=round(334,TOP-17,6);for(let r=0;r<5;r++)for(let k=0;k<9;k++)s.holes.push(hole(4.2,-96+k*24+(r%2)*12,-TOP/2+118-r*19));put(solid(s,3,.6,8),M(0x465258,{metalness:.4,roughness:.55}),0,186,(TOP-13)/2,rig,Math.PI/2)}
+  strip=slab(286,9,5,2,new T.MeshStandardMaterial({color:0xdde6e8,emissive:0xf4fbff,emissiveIntensity:0,roughness:.4}),0,176,TOP-15.5,rig,.8);
 
   // Rails, belts and motors
   const rail=(l,p,x,y,z,m)=>{const s=new T.Shape([[-5,-5],[5,-5],[5,-1],[3.6,.6],[3.6,2.2],[5,3.8],[5,5],[-5,5],[-5,3.8],[-3.6,2.2],[-3.6,.6],[-5,-1]].map(q=>new T.Vector2(...q))),o=put(solid(s,l,.2,3),m,x,y,z,p);return o};
   const beltPic=document.createElement('canvas');{beltPic.width=2048;beltPic.height=16;const c=beltPic.getContext('2d');c.fillStyle='#14191b';c.fillRect(0,0,2048,16);c.fillStyle='#343d41';for(let k=0;k<2048;k+=13.2)c.fillRect(k,0,6.6,16);c.fillStyle='#c9d3d0';for(let k=0;k<4;k++){c.fillRect(k*512+40,5,96,6);c.fillRect(k*512+150,5,22,6)}}
   belts=[];const beltM=()=>{const t=new T.CanvasTexture(beltPic);t.colorSpace=T.SRGBColorSpace;t.wrapS=T.RepeatWrapping;t.anisotropy=8;return new T.MeshStandardMaterial({map:t,roughness:.85,side:T.DoubleSide})};
-  // The arm rides on rails bolted along the top bars themselves
-  for(const s of[-1,1]){rail(336,rig,s*180,2,TOP+18,chrome).rotation.x=Math.PI/2;for(let y=-150;y<=150;y+=60)screw(s*180,y,TOP+22.4,'z',rig,1.9);
+  // The arm runs between the two side bars, on rails bolted to their inside faces
+  const across_=(o,s)=>o.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3(0,0,1),new T.Vector3(-s,0,0),new T.Vector3(0,-s,0)));
+  for(const s of[-1,1]){across_(rail(330,rig,s*162,0,TOP,chrome),s);for(let y=-150;y<=150;y+=60)screw(s*157.2,y,TOP,'x',rig,1.9);
     // One loop on each side: two straight runs, and a half turn around each pulley
-    const pair=[-1,1].map(q=>{const m=beltM(),b=put(new T.BoxGeometry(BELT,1.4,6),m,s*160+q*8.6,7,308,rig,0,0,Math.PI/2);b.castShadow=false;return m.map});belts.push(pair);
-    for(const e of[-1,1]){const g=new T.CylinderGeometry(8.6,8.6,6,20,1,true,0,Math.PI),u=g.attributes.uv;for(let k=0;k<u.count;k++)u.setX(k,u.getX(k)*27/BELT);const m=beltM(),h=put(g,m,s*160,e<0?-180:194,308,rig,Math.PI/2,e<0?-Math.PI/2:Math.PI/2);h.rotation.set(Math.PI/2,e<0?-Math.PI/2:Math.PI/2,0);h.castShadow=false;pair.push(m.map)}
+    const pair=[-1,1].map(q=>{const m=beltM(),b=put(new T.BoxGeometry(BELT,1.4,6),m,s*160+q*8.6,-3,372,rig,0,0,Math.PI/2);b.castShadow=false;return m.map});belts.push(pair);
+    for(const e of[-1,1]){const g=new T.CylinderGeometry(8.6,8.6,6,20,1,true,0,Math.PI),u=g.attributes.uv;for(let k=0;k<u.count;k++)u.setX(k,u.getX(k)*27/BELT);const m=beltM(),h=put(g,m,s*160,e<0?-150:144,372,rig,Math.PI/2,e<0?-Math.PI/2:Math.PI/2);h.rotation.set(Math.PI/2,e<0?-Math.PI/2:Math.PI/2,0);h.castShadow=false;pair.push(m.map)}
     // motor and pulleys
-    slab(42,42,20,5,dark,s*160,194,284,rig,1.5);slab(42.4,42.4,3,5,alu,s*160,194,295.5,rig,.8);rod(4,12,'z',chrome,s*160,194,300);
-    {const b=slab(40,26,6,4,dark,s*160,-180,276,rig,1.2),p=rod(4,26,'z',chrome,s*160,-180,290);hide.push(b,p)}
-    for(const y of[-180,194]){const w=new T.Group();w.position.set(s*160,y,308);rig.add(w);rod(7.6,9,'z',alu,0,0,0,w);for(const z of[-4.6,4.6])rod(10.5,1.2,'z',chrome,0,0,z,w);for(let k=0;k<3;k++)rod(1.7,10.6,'z',rubber,Math.cos(k*TAU/3)*5.4,Math.sin(k*TAU/3)*5.4,0,w,12);wheels.push(w)}}
+    slab(38,38,34,5,dark,s*160,144,345,rig,1.5);slab(38.4,38.4,3,5,alu,s*160,144,363,rig,.8);slab(10,46,22,2,dark,s*176,144,372,rig,1);
+    {const b=slab(26,26,4,3,dark,s*166,-150,364,rig,.8),c=slab(10,26,20,2,dark,s*176,-150,371,rig,.8);hide.push(b,c)}
+    for(const y of[-150,144]){const w=new T.Group();w.position.set(s*160,y,372);rig.add(w);rod(7.6,9,'z',alu,0,0,0,w);for(const z of[-4.6,4.6])rod(10.5,1.2,'z',chrome,0,0,z,w);for(let k=0;k<3;k++)rod(1.7,10.6,'z',rubber,Math.cos(k*TAU/3)*5.4,Math.sin(k*TAU/3)*5.4,0,w,12);wheels.push(w)}}
 
   // The bar that carries the print head
   beam=new T.Group();rig.add(beam);const bar=see(0xa7b3b8,{metalness:.8,roughness:.38}),railM=see(0xe3e9eb,{metalness:1,roughness:.16}),blk=see(0x2a3338,{roughness:.5});
-  put(solid(slotted(20),322,.3,3),bar,0,6,288,beam,0,Math.PI/2);rail(292,beam,0,-9,288,railM).quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3(0,0,1),new T.Vector3(0,-1,0),new T.Vector3(1,0,0)));
-  for(const s of[-1,1]){slab(32,58,14,4,blk,s*180,0,288,beam,1.2);slab(48,34,5,3,alu,s*172,4,300.5,beam,1);slab(6,20,14,2,blk,s*151.4,4,308,beam,.8);for(const y of[-6,14])screw(s*184,y,304,'z',beam,2.6);for(const y of[-22,24])screw(s*180,y,296,'z',beam,2.4)}
+  put(solid(slotted(20),300,.3,3),bar,0,4,TOP,beam,0,Math.PI/2);rail(286,beam,0,-11,TOP,railM).quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3(0,0,1),new T.Vector3(0,-1,0),new T.Vector3(1,0,0)));
+  for(const s of[-1,1]){slab(13,36,22,3,blk,s*157,0,TOP,beam,1.2);slab(44,26,4,3,alu,s*141,1,TOP+12.8,beam,1);slab(5,16,20,1.5,blk,s*151.4,0,TOP-18,beam,.6);for(const x of[130,154])screw(s*x,1,TOP+15.6,'z',beam,2.4)}
 
   // Print head
   head=new T.Group();beam.add(head);const hs=see(0x2f3a40,{roughness:.42}),hy=see(0xffc526,{roughness:.34}),hd=see(0x14191c,{roughness:.7}),hf=see(0xb9c2c6,{metalness:.9,roughness:.3}),hc=see(0xe3e9eb,{metalness:1,roughness:.15});
-  slab(30,16,26,3,hf,0,-14,288,head,1);slab(56,44,58,9,hs,0,-38,N+58,head,3);slab(58.6,30,5,8,hy,0,-41,N+84,head,1.2);
+  slab(30,14,26,3,hf,0,-15,TOP,head,1);slab(56,44,58,9,hs,0,-38,N+58,head,3);slab(58.6,30,5,8,hy,0,-41,N+84,head,1.2);
   {const f=round(46,46,7);f.holes.push(hole(19,0,0));put(solid(f,5,1,24),hy,0,-61,N+58,head,Math.PI/2)}
   const ring=new T.Mesh(new T.TorusGeometry(19.5,1.1,10,48),hd);ring.rotation.x=Math.PI/2;ring.position.set(0,-63.6,N+58);head.add(ring);
   const fan=new T.Group();fan.position.set(0,-59.5,N+58);head.add(fan);rod(6.5,4,'y',hd,0,0,0,fan);for(let k=0;k<7;k++){const s=new T.Shape();s.moveTo(5,-1.5);s.quadraticCurveTo(12,-6,18,-3.5);s.lineTo(18,3.5);s.quadraticCurveTo(11,2.5,5,2.5);const b=put(solid(s,1,.2,6),hd,0,0,0,fan,Math.PI/2+.42);const w=new T.Group();w.rotation.y=k*TAU/7;fan.remove(b);w.add(b);fan.add(w)}fans.push(fan);
@@ -93,13 +94,13 @@ function build(){
   slab(236,236,5,8,alu,0,0,-5.2,bed,1);slab(230,230,1.8,7,M(0x596469,{metalness:.5,roughness:.5}),0,0,-1.6,bed,.4);const pl=put(new T.PlaneGeometry(229,229),sheet,0,0,-.62,bed);pl.castShadow=false;slab(46,16,1.8,5,M(0x596469,{metalness:.5,roughness:.5}),0,-120,-1.6,bed,.4);
   slab(30,250,14,4,shellM,-72,12,-17,bed,2);slab(30,250,14,4,shellM,72,12,-17,bed,2);slab(210,30,18,5,shellM,0,136,-17,bed,2);
   for(const a of[-1,1])for(const b of[-1,1]){rod(4.4,7,'z',yellow,a*72,b*92,-11,bed,20)}
-  for(const s of[-1,1]){rod(13,30,'z',alu,s*72,158,-17,bed);rod(9,34,'z',brass,s*108,158,-17,bed);slab(110,34,16,6,shellM,s*88,156,-17,bed,2)}
+  for(const s of[-1,1]){rod(13,30,'z',alu,s*72,158,-17,bed);rod(9,34,'z',brass,s*108,158,-17,bed);slab(100,34,16,6,shellM,s*87,156,-17,bed,2)}
   const thread=paint(8,16,(c)=>{const g=c.createLinearGradient(0,0,0,16);g.addColorStop(0,'#fff');g.addColorStop(.5,'#444');g.addColorStop(1,'#fff');c.fillStyle=g;c.fillRect(0,0,8,16)},{data:true,repeat:[1,74]});
-  for(const s of[-1,1]){rod(6,242,'z',chrome,s*72,158,123);put(new T.CylinderGeometry(4.2,4.2,242,24),M(0x9da7ab,{metalness:.95,roughness:.35,bumpMap:thread,bumpScale:1.6}),s*108,158,123,rig,Math.PI/2);slab(24,24,16,4,dark,s*108,158,4,rig,1.5);slab(24,26,10,4,dark,s*72,158,246,rig,1.5);slab(24,26,10,4,dark,s*108,158,246,rig,1.5)}
+  for(const s of[-1,1]){rod(6,368,'z',chrome,s*72,158,188);put(new T.CylinderGeometry(4.2,4.2,368,24),M(0x9da7ab,{metalness:.95,roughness:.35,bumpMap:thread,bumpScale:1.6}),s*108,158,188,rig,Math.PI/2);slab(24,24,16,4,dark,s*108,158,4,rig,1.5);for(const x of[72,108])slab(24,34,8,4,dark,s*x,163,374.6,rig,1.5)}
 
   // Spool: a reel with real windings, hanging from the top frame on a bracket
   const S=new T.Vector3(-238,46,196);
-  {const p=new T.Shape();p.moveTo(-11,TOP-196);p.lineTo(11,TOP-196);p.lineTo(8,14);p.absarc(0,0,15,.9,Math.PI-.9,true);p.lineTo(-11,TOP-196);const arm=solid(p,7,1,20);arm.rotateY(Math.PI/2);const m=arm;m.rotateX(Math.PI/2);put(m,shellM,-197,46,196);
+  {const p=new T.Shape();p.moveTo(-11,196);p.lineTo(11,196);p.lineTo(8,14);p.absarc(0,0,15,.9,Math.PI-.9,true);p.lineTo(-11,196);const arm=solid(p,7,1,20);arm.rotateY(Math.PI/2);const m=arm;m.rotateX(Math.PI/2);put(m,shellM,-197,46,196);
     slab(9,64,24,5,shellM,-197,46,TOP,rig,1.6);for(const y of[24,68])screw(-203,y,TOP,'x',rig,4)}
   rod(9.5,92,'x',alu,-240,46,196);rod(15,5,'x',yellow,-287,46,196);rod(6,4,'x',bolt,-291,46,196,rig,6);rod(12.5,5,'x',chrome,-203.5,46,196);
   spool=new T.Group();spool.position.copy(S);rig.add(spool);spoolMat=M(0xf2c230,{roughness:.36});
@@ -134,7 +135,7 @@ function build(){
   for(const[g,m,y,z]of[[new T.PlaneGeometry(500,36.6),rule,-318,-74.9],[new T.RingGeometry(0,2600,64),null,0,-74.6]]){const o=new T.Mesh(g,new T.MeshBasicMaterial({map:m||pool,transparent:true,depthWrite:false,toneMapped:false}));o.position.set(0,y,z);o.renderOrder=m?-2:-1;mats.add(o)}
   key=new T.DirectionalLight(0xfff6ea,2.7);key.position.set(-260,-420,620);key.target.position.set(0,0,120);key.castShadow=true;key.shadow.mapSize.set(2048,2048);Object.assign(key.shadow.camera,{left:-380,right:380,top:380,bottom:-380,near:200,far:1300});key.shadow.radius=5;key.shadow.bias=-.0006;key.shadow.normalBias=.6;rig.add(key,key.target);
   const rim=new T.DirectionalLight(0x9fd0ea,1.1);rim.position.set(420,380,330);rig.add(rim);
-  lamp=new T.PointLight(0xf4fbff,0,700,1.1);lamp.position.set(0,-120,300);rig.add(lamp);
+  lamp=new T.PointLight(0xf4fbff,0,700,1.1);lamp.position.set(0,-120,370);rig.add(lamp);
   // For looking up from underneath: the plate gives way to a thin outline, and a light comes on below
   below=new T.DirectionalLight(0xffffff,2.6);below.position.set(-160,-260,-420);below.visible=false;rig.add(below,below.target);
   grid0=new T.GridHelper(220,22,0xbfe0d2,0xbfe0d2);grid0.rotation.x=Math.PI/2;grid0.position.z=.02;grid0.material.transparent=true;grid0.material.opacity=.2;grid0.material.depthWrite=false;grid0.visible=false;rig.add(grid0);
@@ -152,10 +153,10 @@ export function stand(m){
   mats.position.z=plate_?-14:0;for(const o of rig.children)if(!o.isLight&&o!==bed&&o!==mats&&o!==key.target&&o!==grid0&&o!==below.target)o.visible=!plate_;if(!plate_)look('stay');else K.draw()}
 export const framePlate=()=>K.fly([0,0,0],[190,-370,250]);
 const PARK=78; // how far the plate waits below the nozzle
-export function home(dx,dy=0,how='whole'){if(how!=='whole')return look(how);look('stay');const k=Math.max(1,1.28/K.aspect());homeAt=[-34+276*k,-922*k,112+500*k];K.fly([-34,0,112],homeAt,[dx,dy])}
+export function home(dx,dy=0,how='whole'){if(how!=='whole')return look(how);look('stay');const k=Math.max(1,1.28/K.aspect());homeAt=[-34+292*k,-930*k,172+710*k];K.fly([-34,0,172],homeAt,[dx,dy])}
 // Moves in on the finished wordmark, unless someone has turned the view themselves, and back out again.
 let homeAt=null;const near_=(a,b)=>a&&b&&Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])<4;
-export function admire(dx){if(!near_(K.from()[1],homeAt))return false;const k=Math.max(1,1.28/K.aspect());K.fly([2,-4,186],[2+44*k,-4-146*k,186+278*k],[dx,0]);return true}
+export function admire(dx){if(!near_(K.from()[1],homeAt))return false;const k=Math.max(1,1.28/K.aspect());K.fly([2,14,N-50],[2+44*k,14-146*k,N-50+278*k],[dx,0]);return true}
 // The spool, and anything printed from it, take the color of the spool that's loaded. Black is lifted a little so it has a shape.
 const hue=c=>{const k=new T.Color(c||'#f2c230'),h={};k.getHSL(h);if(h.l<.22)k.setHSL(h.h,h.s*.6,.24);if(h.l>.9)k.setHSL(h.h,h.s,.86);return k};
 // Filament wound on the reel: every turn is its own rounded ridge, across the top and up both sides.
@@ -222,7 +223,7 @@ let lifted=[0,0];
 export const isUnder=()=>under;let told=null;export const onFlip=f=>told=f;
 function side(z){const u=mode==='plate'&&z<-1;if(u===under)return;under=u;for(const o of bed.children)if(o!==shell&&o!==core&&o!==tip)o.visible=!u;mats.visible=!u;below.visible=u;grid0.visible=u;told?.(u)}
 
-const ARCH=500; // how high the feed tube loops, to pass over the frame
+const ARCH=620; // how high the feed tube loops, to pass over the frame
 const MOUTH=306; // where the feed tube starts, above the reel
 let roll=0,pose=null,when=0;
 export function place(t,s={}){
@@ -238,7 +239,7 @@ export function place(t,s={}){
   const hot=Math.max(0,Math.min(1,((s.nozzle??(s.active===false?20:220))-60)/180));glow.emissiveIntensity=hot*.16;
   strip.material.emissiveIntensity=s.light?2.2:0;lamp.intensity=s.light?160:0;if(!s.still||hot>.5)for(const f of fans)f.rotation.y+=dt*(s.still?5:16);led.material.emissive.set(s.still?0xffc526:0x5fe08a);
   if(p?.printing&&!s.still)roll-=dt*.24;spool.rotation.x=roll;const fill=Math.max(.05,Math.min(1,s.spool??.7)),r=32+58*fill;wind(r);
-  if(cable.visible){const hx=x,hy=y+4,u=cable.userData,V=(a,b,c)=>new T.Vector3(a,b,c);u.strand.scale.y=MOUTH-190;u.strand.position.set(-238,46-r,(MOUTH+190)/2);u.collar.position.set(-238,46-r,MOUTH+2);u.feed.geometry.dispose();u.feed.geometry=new T.TubeGeometry(new T.CubicBezierCurve3(V(-238,46-r,MOUTH),V(-238,46-r,ARCH),V(hx-40,hy,ARCH),V(hx,hy-4,N+86)),40,1.9,8);u.loom.geometry.dispose();u.loom.geometry=new T.TubeGeometry(new T.CubicBezierCurve3(V(60,190,268),V(60,205,430),V(hx+30,hy+40,440),V(hx+12,hy+8,N+84)),36,4,8)}
+  if(cable.visible){const hx=x,hy=y+4,u=cable.userData,V=(a,b,c)=>new T.Vector3(a,b,c);u.strand.scale.y=MOUTH-190;u.strand.position.set(-238,46-r,(MOUTH+190)/2);u.collar.position.set(-238,46-r,MOUTH+2);u.feed.geometry.dispose();u.feed.geometry=new T.TubeGeometry(new T.CubicBezierCurve3(V(-238,46-r,MOUTH),V(-238,46-r,ARCH),V(hx-40,hy,ARCH),V(hx-10,hy-6,N+86)),64,1.9,10);u.loom.geometry.dispose();u.loom.geometry=new T.TubeGeometry(new T.CubicBezierCurve3(V(60,182,TOP+9),V(60,200,560),V(hx+30,hy+40,560),V(hx+15,hy+12,N+84)),36,4,8)}
   const idle=s.share==null,pct=Math.round((s.share||0)*100),txt=[s.title,s.line,pct,s.nozzleText,s.still,idle].join('|');if(txt!==last){last=txt;const c=sctx,f='Bahnschrift,"Segoe UI",sans-serif';c.fillStyle='#0a201d';c.fillRect(0,0,768,400);screen.needsUpdate=true;c.textBaseline='middle';
     if(idle){c.textAlign='left';c.fillStyle='#eef4f2';let z=108;do{c.font=`600 ${z}px ${f}`;z-=6}while(c.measureText(s.title||'').width>660&&z>40);c.fillText(s.title||'',54,124);c.fillStyle='#a2b9b0';z=44;do{c.font=`${z}px ${f}`;z-=2}while(c.measureText(s.line||'').width>656&&z>24);c.fillText(s.line||'',56,212);c.fillStyle='#f2c230';c.fillRect(56,262,656,4);c.fillStyle='#ffb27a';c.font='600 52px '+f;c.fillText(s.nozzleText||'',56,324)}else{
     c.lineCap='round';c.lineWidth=30;c.strokeStyle='#22363e';c.beginPath();c.arc(186,200,120,0,TAU);c.stroke();if(pct>0){c.strokeStyle='#ffc526';c.beginPath();c.arc(186,200,120,-Math.PI/2,-Math.PI/2+TAU*Math.min(1,s.share));c.stroke()}
