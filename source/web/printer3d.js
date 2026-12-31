@@ -4,8 +4,9 @@ import * as T from './three.module.min.js';
 import {kit} from './viewer.js';
 import {at,strokes,ROLES} from './timeline.js';
 
+const TOP=392,BELT=308; // the frame's top bars, and the length of a belt's straight run
 const N=236; // height of the nozzle tip above the base
-let under=false,below,grid0,byType=false,reelC,reelT,K,rig=null,head,beam,bed,spool,cable,glow,lamp,key,strip,led,screen,sctx,fans=[],wheels=[],shell=null,core=null,tip=null,tl=null,ln=null,ghost=[],hide=[],aim=null,plate,mats,mode='',mat,last='',spoolMat,env=null,m4=new T.Matrix4();
+let under=false,below,grid0,byType=false,belts=[],reelC,reelT,K,rig=null,head,beam,bed,spool,cable,glow,lamp,key,strip,led,screen,sctx,fans=[],wheels=[],shell=null,core=null,tip=null,tl=null,ln=null,ghost=[],hide=[],aim=null,plate,mats,mode='',mat,last='',spoolMat,env=null,m4=new T.Matrix4();
 
 // ---- Small shapes everything is made from ----
 const TAU=Math.PI*2;
@@ -44,9 +45,9 @@ function build(){
   const pc=document.createElement('canvas');pc.width=1024;pc.height=120;plate=new T.CanvasTexture(pc);plate.colorSpace=T.SRGBColorSpace;plate.anisotropy=8;put(new T.PlaneGeometry(120,14),new T.MeshBasicMaterial({map:plate,transparent:true}),-98,-196.3,-54.5,rig,Math.PI/2).castShadow=false;
 
   // Frame
-  const up=solid(slotted(26),318,.3,4),across=solid(slotted(26),346,.3,4);
-  for(const a of[-1,1])for(const b of[-1,1]){put(up,frame,a*180,b*180,157);const c=slab(38,38,34,8,dark,a*180,b*180,326,rig,2);if(b<0)hide.push(c);slab(38,38,12,8,dark,a*180,b*180,4,rig,1.5);screw(a*180,b*193.6,10,'y');screw(a*180,b*180,343.4,'z',rig,4.5);const s=screw(a*199.6,b*180,326,'x');if(b<0)hide.push(s)}
-  put(across,frame,0,180,326,rig,0,Math.PI/2); // open at the front, so nothing crosses in front of the plate
+  const up=solid(slotted(26),TOP-8,.3,4),across=solid(slotted(26),346,.3,4);
+  for(const a of[-1,1])for(const b of[-1,1]){put(up,frame,a*180,b*180,(TOP-12)/2);const c=slab(38,38,34,8,dark,a*180,b*180,TOP,rig,2);if(b<0)hide.push(c);slab(38,38,12,8,dark,a*180,b*180,4,rig,1.5);screw(a*180,b*193.6,10,'y');screw(a*180,b*180,TOP+17.4,'z',rig,4.5);const s=screw(a*199.6,b*180,TOP,'x');if(b<0)hide.push(s)}
+  put(across,frame,0,180,326,rig,0,Math.PI/2);for(const q of[-1,1]){const f=put(across,frame,0,q*180,TOP,rig,0,Math.PI/2);if(q<0)hide.push(f);put(across,frame,q*180,0,TOP,rig,Math.PI/2)} // the closed top keeps the posts square
   for(const s of[-1,1]){put(across,frame,s*180,0,326,rig,Math.PI/2)}
   // back panel
   {const s=round(330,300,8);for(let r=0;r<5;r++)for(let k=0;k<9;k++)s.holes.push(hole(4.2,-96+k*24+(r%2)*12,-62-r*19));put(solid(s,3,.6,8),M(0x465258,{metalness:.4,roughness:.55}),0,186,158,rig,Math.PI/2)}
@@ -54,12 +55,15 @@ function build(){
 
   // Rails, belts and motors
   const rail=(l,p,x,y,z,m)=>{const s=new T.Shape([[-5,-5],[5,-5],[5,-1],[3.6,.6],[3.6,2.2],[5,3.8],[5,5],[-5,5],[-5,3.8],[-3.6,2.2],[-3.6,.6],[-5,-1]].map(q=>new T.Vector2(...q))),o=put(solid(s,l,.2,3),m,x,y,z,p);return o};
-  const beltTex=paint(16,16,(c)=>{c.fillStyle='#14191b';c.fillRect(0,0,16,16);c.fillStyle='#30383c';c.fillRect(0,0,8,16)},{repeat:[90,1]}),beltM=new T.MeshStandardMaterial({map:beltTex,roughness:.85});
+  const beltPic=document.createElement('canvas');{beltPic.width=2048;beltPic.height=16;const c=beltPic.getContext('2d');c.fillStyle='#14191b';c.fillRect(0,0,2048,16);c.fillStyle='#343d41';for(let k=0;k<2048;k+=13.2)c.fillRect(k,0,6.6,16);c.fillStyle='#c9d3d0';for(let k=0;k<4;k++){c.fillRect(k*512+40,5,96,6);c.fillRect(k*512+150,5,22,6)}}
+  belts=[];const beltM=()=>{const t=new T.CanvasTexture(beltPic);t.colorSpace=T.SRGBColorSpace;t.wrapS=T.RepeatWrapping;t.anisotropy=8;return new T.MeshStandardMaterial({map:t,roughness:.85,side:T.DoubleSide})};
   for(const s of[-1,1]){slab(16,344,10,2,alu,s*160,0,300);rail(338,rig,s*160,0,290,chrome).rotation.x=Math.PI/2;
-    for(const q of[-6,6]){const b=put(new T.BoxGeometry(322,1.6,6),beltM,s*143+q,0,300+q*.6,rig,0,0,Math.PI/2);b.castShadow=false}
+    // One loop on each side: two straight runs, and a half turn around each pulley
+    const pair=[-1,1].map(q=>{const m=beltM(),b=put(new T.BoxGeometry(BELT,1.4,6),m,s*143+q*8.6,-4,300,rig,0,0,Math.PI/2);b.castShadow=false;return m.map});belts.push(pair);
+    for(const e of[-1,1]){const g=new T.CylinderGeometry(8.6,8.6,6,20,1,true,0,Math.PI),u=g.attributes.uv;for(let k=0;k<u.count;k++)u.setX(k,u.getX(k)*27/BELT);const m=beltM(),h=put(g,m,s*143,e<0?-158:150,300,rig,Math.PI/2,e<0?-Math.PI/2:Math.PI/2);h.rotation.set(Math.PI/2,e<0?-Math.PI/2:Math.PI/2,0);h.castShadow=false;pair.push(m.map)}
     // motor and pulleys
     slab(42,42,40,5,dark,s*146,150,336,rig,1.5);slab(42.4,42.4,8,5,alu,s*146,150,314,rig,1);
-    for(const y of[-158,150]){const w=new T.Group();w.position.set(s*143,y,300);rig.add(w);rod(8.5,9,'z',alu,0,0,0,w);for(const z of[-4.6,4.6])rod(10.5,1.2,'z',chrome,0,0,z,w);for(let k=0;k<3;k++)rod(1.7,10.6,'z',rubber,Math.cos(k*TAU/3)*5.4,Math.sin(k*TAU/3)*5.4,0,w,12);wheels.push(w)}}
+    for(const y of[-158,150]){const w=new T.Group();w.position.set(s*143,y,300);rig.add(w);rod(7.6,9,'z',alu,0,0,0,w);for(const z of[-4.6,4.6])rod(10.5,1.2,'z',chrome,0,0,z,w);for(let k=0;k<3;k++)rod(1.7,10.6,'z',rubber,Math.cos(k*TAU/3)*5.4,Math.sin(k*TAU/3)*5.4,0,w,12);wheels.push(w)}}
 
   // The bar that carries the print head
   beam=new T.Group();rig.add(beam);const bar=see(0xa7b3b8,{metalness:.8,roughness:.38}),railM=see(0xe3e9eb,{metalness:1,roughness:.16}),blk=see(0x2a3338,{roughness:.5});
@@ -146,10 +150,10 @@ export function stand(m){
   mats.position.z=plate_?-14:0;for(const o of rig.children)if(!o.isLight&&o!==bed&&o!==mats&&o!==key.target&&o!==grid0&&o!==below.target)o.visible=!plate_;if(!plate_)look('stay');else K.draw()}
 export const framePlate=()=>K.fly([0,0,0],[190,-370,250]);
 const PARK=78; // how far the plate waits below the nozzle
-export function home(dx,dy=0,how='whole'){if(how!=='whole')return look(how);look('stay');const k=Math.max(1,1.28/K.aspect());K.fly([-30,0,104],[-30+272*k,-912*k,104+512*k],[dx,dy]);homeAt=K.from()[1].length?[-30+272*k,-912*k,104+512*k]:null}
+export function home(dx,dy=0,how='whole'){if(how!=='whole')return look(how);look('stay');const k=Math.max(1,1.28/K.aspect());homeAt=[-30+282*k,-945*k,132+478*k];K.fly([-30,0,132],homeAt,[dx,dy])}
 // Moves in on the finished wordmark, unless someone has turned the view themselves, and back out again.
 let homeAt=null;const near_=(a,b)=>a&&b&&Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])<4;
-export function admire(dx){if(!near_(K.from()[1],homeAt))return false;const k=Math.max(1,1.28/K.aspect());K.fly([2,-6,186],[2+118*k,-6-396*k,186+400*k],[dx,0]);return true}
+export function admire(dx){if(!near_(K.from()[1],homeAt))return false;const k=Math.max(1,1.28/K.aspect());K.fly([2,-4,186],[2+44*k,-4-146*k,186+278*k],[dx,0]);return true}
 // The spool, and anything printed from it, take the color of the spool that's loaded. Black is lifted a little so it has a shape.
 const hue=c=>{const k=new T.Color(c||'#f2c230'),h={};k.getHSL(h);if(h.l<.22)k.setHSL(h.h,h.s*.6,.24);if(h.l>.9)k.setHSL(h.h,h.s,.86);return k};
 // Filament wound on the reel: every turn is its own rounded ridge, across the top and up both sides.
@@ -223,6 +227,8 @@ export function place(t,s={}){
   if(tl&&s.active!==false){p=at(tl,t);x=p.x;y=p.y;z=p.z}
   x=Math.max(-118,Math.min(118,x));y=Math.max(-118,Math.min(118,y));if(s.away){const k=s.away*s.away*(3-2*s.away);x+=(0-x)*k;y+=(108-y)*k;z+=46*k}const was=pose;pose={x,y,z};
   beam.position.y=y+38;head.position.x=x;bed.position.z=N-z;
+  // The belts run with the pulleys, and one side of each loop runs back the other way.
+  if(was)belts.forEach((p,i)=>{const d=((i<1?1:-1)*(x-was.x)+(y-was.y))/BELT;p[0].offset.x+=d;p[1].offset.x-=d;p[2].offset.x-=d;p[3].offset.x-=d});
   if(was)wheels.forEach((w,i)=>w.rotation.z+=((i<2?1:-1)*(x-was.x)+(y-was.y))/9);
   if(shell){const n=p?p.done:0;grown(n);
     tip.visible=!!(p&&p.printing&&p.u>0);if(tip.visible){let lo=0,hi=ln.from.length-1;while(lo<hi){const m=(lo+hi+1)>>1;ln.from[m]<=n?lo=m:hi=m-1}const q=lo*7,sg=ln.seg;if(sg[q]===undefined)tip.visible=false;else{tip.setMatrixAt(0,lay(sg[q],sg[q+1],p.x,p.y,sg[q+4],sg[q+5]));tip.setColorAt(0,tip.userData.tint(sg[q+6],sg[q+4],sg[q+5]));tip.instanceMatrix.needsUpdate=true;tip.instanceColor.needsUpdate=true}}}

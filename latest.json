@@ -1,9 +1,10 @@
 {
- "version": "2.4.1",
+ "version": "2.4.2",
  "file": "Print Bench.exe",
- "sha256": "2d76c9ad08b640910c625108270551f1386d47404e35eb7d510a106cddbe5ad5",
- "size": 11026944,
+ "sha256": "972c9ccb7f37ffe2b3339a1a454c75bd965374a8da64e8d976643d5b7d2227d8",
+ "size": 11028480,
  "notes": [
-  "The loaded spool is shown as a small spool in its own color, not a dot that looks like a status light"
+  "The printer has its closed top frame back, taller so it stays out of the way",
+  "The belts move with the pulleys"
  ]
 }
