@@ -28,3 +28,5 @@ func relaunch(exe string, env ...string) error {
 	return c.Start()
 }
 func setup([]string) bool { return false }
+
+func keepIcon() {}

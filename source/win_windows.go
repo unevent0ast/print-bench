@@ -6,7 +6,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -18,6 +20,12 @@ var (
 	pUnprotect = crypt32.NewProc("CryptUnprotectData")
 	pLocalFree = kernel32.NewProc("LocalFree")
 	pMessage   = user32.NewProc("MessageBoxW")
+	pFindWin   = user32.NewProc("FindWindowExW")
+	pSendWait  = user32.NewProc("SendMessageTimeoutW")
+	pLoadImage = user32.NewProc("LoadImageW")
+	pWinText   = user32.NewProc("GetWindowTextW")
+	pWinDPI    = user32.NewProc("GetDpiForWindow")
+	pModule    = kernel32.NewProc("GetModuleHandleW")
 )
 
 type blob struct {
@@ -211,4 +219,59 @@ func samePath(a, b string) bool {
 	x, e1 := os.Stat(a)
 	y, e2 := os.Stat(b)
 	return e1 == nil && e2 == nil && os.SameFile(x, y)
+}
+
+// ---- The window's icon ----
+
+// keepIcon gives the app's window the program's own icon, drawn for the exact size the taskbar shows. The window
+// belongs to the browser, which would otherwise stretch a tiny web page icon to fit.
+func keepIcon() {
+	const wmGetIcon, wmSetIcon = 0x7F, 0x80
+	if pWinDPI.Find() != nil {
+		return // Windows before 10
+	}
+	class, _ := syscall.UTF16PtrFromString("Chrome_WidgetWin_1")
+	mod, _, _ := pModule.Call(0)
+	icons := map[int]uintptr{}
+	icon := func(px int) uintptr {
+		if h, ok := icons[px]; ok {
+			return h
+		}
+		h, _, _ := pLoadImage.Call(mod, 1, 1, uintptr(px), uintptr(px), 0)
+		icons[px] = h
+		return h
+	}
+	send := func(w, msg, which, icon uintptr) uintptr {
+		var out uintptr
+		pSendWait.Call(w, msg, which, icon, 2, 500, uintptr(unsafe.Pointer(&out))) // 2: give up if it's hung
+		return out
+	}
+	for {
+		for w, n := uintptr(0), 0; n < 60; n++ {
+			w, _, _ = pFindWin.Call(0, w, uintptr(unsafe.Pointer(class)), 0)
+			if w == 0 {
+				break
+			}
+			var t [80]uint16
+			pWinText.Call(w, uintptr(unsafe.Pointer(&t[0])), uintptr(len(t)))
+			if !ourWindow(syscall.UTF16ToString(t[:])) {
+				continue
+			}
+			dpi, _, _ := pWinDPI.Call(w)
+			if dpi == 0 {
+				dpi = 96
+			}
+			for which, at := range map[uintptr]int{0: 16, 1: 24} { // title bar, taskbar
+				if h := icon(at * int(dpi) / 96); h != 0 && send(w, wmGetIcon, which, 0) != h {
+					send(w, wmSetIcon, which, h)
+				}
+			}
+		}
+		time.Sleep(1500 * time.Millisecond)
+	}
+}
+
+// ourWindow tells the app's window from an ordinary browser window with a page of the same name.
+func ourWindow(title string) bool {
+	return title == "workbench" || (strings.HasSuffix(title, " - workbench") || strings.HasPrefix(title, "workbench - ")) && !strings.Contains(title, "Edge") && !strings.Contains(title, "Chrome")
 }

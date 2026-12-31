@@ -1,9 +1,9 @@
 {
- "version": "2.3.2",
+ "version": "2.3.3",
  "file": "Print Bench.exe",
- "sha256": "fea5dfc97bd6c25baa913e365c606acc9105e106bc0637b9838bad8ffd18c567",
- "size": 10792960,
+ "sha256": "01f4108364c2ef39f69acba8a792d2371a05fe8c539d1212b2efa6a091d8bdc4",
+ "size": 10983936,
  "notes": [
-  "A new icon: a yellow wb on the green cutting mat"
+  "A sharp taskbar icon, drawn for the exact size your screen uses"
  ]
 }
