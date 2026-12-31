@@ -1,10 +1,9 @@
 {
- "version": "2.3.1",
+ "version": "2.3.2",
  "file": "Print Bench.exe",
- "sha256": "4c9c04458e630bf8d270ad8fd8e0568d0d8ef617000bc7dabeda5095d769561d",
- "size": 10763776,
+ "sha256": "fea5dfc97bd6c25baa913e365c606acc9105e106bc0637b9838bad8ffd18c567",
+ "size": 10792960,
  "notes": [
-  "The spool turns the right way, feeding filament out",
-  "A cleaner workbench wordmark that faces you, and the print head moves aside when it finishes"
+  "A new icon: a yellow wb on the green cutting mat"
  ]
 }

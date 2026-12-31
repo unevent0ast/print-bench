@@ -195,6 +195,10 @@ func stampVersion() {
 		r.Run()
 	}
 	// The app was called Print Bench before 2.0. Its shortcuts take the new name; the program file keeps the old one.
+	// Windows keeps its own copy of each program's icon. This asks it to look again.
+	i := exec.Command("ie4uinit.exe", "-show")
+	hide(i)
+	i.Start()
 	go ps(`foreach($d in 'Desktop','Programs'){ $f=[Environment]::GetFolderPath($d); $o=Join-Path $f 'Print Bench.lnk'; if((Test-Path -LiteralPath $o) -and -not (Test-Path -LiteralPath (Join-Path $f 'workbench.lnk'))){Rename-Item -LiteralPath $o 'workbench.lnk'} }`)
 }
 
