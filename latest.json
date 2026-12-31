@@ -1,10 +1,9 @@
 {
- "version": "2.2.1",
+ "version": "2.2.2",
  "file": "Print Bench.exe",
- "sha256": "4e596c6ce3bc1af1edf42502e4a02c6db9b2452f8cc897b9def473e8b0d2a78b",
- "size": 10755584,
+ "sha256": "20171dc02ead11aaab1edf2ed4835e73f0a845a402cb8d9ff0e8a8ef293a4bbc",
+ "size": 10760192,
  "notes": [
-  "Tells you when the printer has locked up: it takes a print but does not heat or move",
-  "Preheat shows which request got the printer heating, and says to restart the printer if it stays cold"
+  "The spool is wound with real filament, turn by turn, and shows its name, material and how much is left"
  ]
 }

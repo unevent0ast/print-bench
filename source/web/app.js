@@ -105,10 +105,10 @@ const shove=()=>{const w=$('#stage').clientWidth;return w>760?[Math.min(230,w*.1
 let paintHome=null;
 async function homeScene(){if(P||D||!webgl)return;R3.label(st?.name||'workbench');const f=followed(),key=f?f.p.id+'/'+f.v.n:'',sp=spoolOn();
   if(show?.home&&(show.key===key||!key&&st?.state==='completed'))return;
-  if(!key){const was=!!show;leaveShow();const fresh=document.body.dataset.scene!=='home';R3.stand('home');document.body.dataset.scene='home';R3.tone(sp?.color);
+  if(!key){const was=!!show;leaveShow();const fresh=document.body.dataset.scene!=='home';R3.stand('home');document.body.dataset.scene='home';R3.tone(sp?.color);R3.reel(sp);
     R3.place(0,{active:false,still:true,light:st?.ok?st.light:false,nozzle:st?.nozzle,title:word(),line:sp?`${sp.name}, ${Math.round(sp.left)} g left`:st?.name||'',nozzleText:st?.ok?`${Math.round(st.nozzle)}°C  /  ${Math.round(st.bed)}°C`:'',share:working()?st.progress:null,spool:sp?sp.left/sp.full:.7});if(fresh||was)R3.home(...shove());return}
   if(homeScene.on===key)return;homeScene.on=key;const k=++seq;
-  try{const r=await fetch(`/api/project/${f.p.id}/${f.v.n}/print.gcode`);if(!r.ok)throw 0;const text=await r.text();if(k!==seq||P||D)return;const tl=timeline(text,secs(f.v.info.time));leaveShow();R3.stand('show');document.body.dataset.scene='home';R3.load(tl,{color:sp?.color});
+  try{const r=await fetch(`/api/project/${f.p.id}/${f.v.n}/print.gcode`);if(!r.ok)throw 0;const text=await r.text();if(k!==seq||P||D)return;const tl=timeline(text,secs(f.v.info.time));leaveShow();R3.stand('show');document.body.dataset.scene='home';R3.load(tl,{color:sp?.color});R3.reel(sp);
     show={home:true,key,name:f.p.name,tl,live:true,t:0,play:false,speed:1,spool:sp?sp.left/sp.full:.7,view:'whole',raf:0,was:performance.now(),follow:new Follow(tl),out:el('span')};show.follow.report(st,performance.now());R3.home(...shove());tick(performance.now())}catch{}finally{homeScene.on=''}}
 new ResizeObserver(()=>{clearTimeout(paintHome);paintHome=setTimeout(()=>{if(!P&&!D&&webgl&&document.body.dataset.scene==='home'&&(!show||show.view==='whole'))R3.home(...shove())},120)}).observe($('#stage'));
 
@@ -410,7 +410,7 @@ async function enterShow(k){
   const box=$('#show');box.hidden=false;box.replaceChildren(el('span',{},el('span.spin'),'Setting up the printer'));V.clear();$('#empty').replaceChildren();
   try{const r=await fetch('/api/'+url('print.gcode'));if(!r.ok)throw Error("The print file couldn't be loaded.");const text=await r.text();if(k!==seq)return;await new Promise(f=>setTimeout(f,30));
     const tl=timeline(text,secs(ver.info.time));if(k!==seq)return;const f=followed(),live=f&&f.p.id===P.id&&f.v.n===ver.n;
-    const used=desk.spools.find(x=>x.loaded&&!x.gone);R3.stand('show');document.body.dataset.scene='show';R3.load(tl,{color:used?.color});
+    const used=desk.spools.find(x=>x.loaded&&!x.gone);R3.stand('show');document.body.dataset.scene='show';R3.load(tl,{color:used?.color});R3.reel(used);
     show={tl,live,t:0,play:!live,speed:Math.max(1,[1,5,20,60,200,600].reduce((a,b)=>Math.abs(tl.total/b-60)<Math.abs(tl.total/a-60)?b:a)),spool:used?used.left/used.full:.7,view:'whole',raf:0,was:performance.now(),follow:new Follow(tl)};
     if(live)show.follow.report(st,performance.now());R3.look('whole');bar3();tick(performance.now())}
   catch(e){if(k===seq){fail(e);mode='path';view()}}}

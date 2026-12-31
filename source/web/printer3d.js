@@ -5,7 +5,7 @@ import {kit} from './viewer.js';
 import {at,strokes,ROLES} from './timeline.js';
 
 const N=236; // height of the nozzle tip above the base
-let under=false,below,grid0,byType=false,K,rig=null,head,beam,bed,spool,cable,glow,lamp,key,strip,led,screen,sctx,fans=[],wheels=[],shell=null,core=null,tip=null,tl=null,ln=null,ghost=[],hide=[],aim=null,plate,mats,mode='',mat,last='',spoolMat,env=null,m4=new T.Matrix4();
+let under=false,below,grid0,byType=false,reelC,reelT,K,rig=null,head,beam,bed,spool,cable,glow,lamp,key,strip,led,screen,sctx,fans=[],wheels=[],shell=null,core=null,tip=null,tl=null,ln=null,ghost=[],hide=[],aim=null,plate,mats,mode='',mat,last='',spoolMat,env=null,m4=new T.Matrix4();
 
 // ---- Small shapes everything is made from ----
 const TAU=Math.PI*2;
@@ -90,14 +90,27 @@ function build(){
   const thread=paint(8,16,(c)=>{const g=c.createLinearGradient(0,0,0,16);g.addColorStop(0,'#fff');g.addColorStop(.5,'#444');g.addColorStop(1,'#fff');c.fillStyle=g;c.fillRect(0,0,8,16)},{data:true,repeat:[1,74]});
   for(const s of[-1,1]){rod(6,300,'z',chrome,s*72,158,152);put(new T.CylinderGeometry(4.2,4.2,300,24),M(0x9da7ab,{metalness:.95,roughness:.35,bumpMap:thread,bumpScale:1.6}),s*108,158,152,rig,Math.PI/2);slab(24,24,16,4,dark,s*108,158,4,rig,1.5);slab(24,24,12,4,dark,s*72,158,303,rig,1.5)}
 
-  // Spool
-  const S=new T.Vector3(-238,46,196);slab(12,60,30,5,shellM,-199,46,196,rig,2);rod(10,86,'x',alu,-236,46,196);rod(16,5,'x',yellow,-281,46,196);
-  spool=new T.Group();spool.position.copy(S);rig.add(spool);spoolMat=M(0xf2c230,{roughness:.42,bumpMap:paint(4,64,(c)=>{const g=c.createLinearGradient(0,0,0,64);g.addColorStop(0,'#000');g.addColorStop(.5,'#fff');g.addColorStop(1,'#000');c.fillStyle=g;c.fillRect(0,0,4,64)},{data:true,repeat:[1,32]}),bumpScale:2});
-  const fl=disc(96);for(let k=0;k<6;k++){const a=k*TAU/6,h=new T.Path();h.absarc(0,0,80,a+.2,a+TAU/6-.2);h.absarc(0,0,42,a+TAU/6-.32,a+.32,true);h.closePath();fl.holes.push(h)}fl.holes.push(hole(12,0,0));const flg=solid(fl,3.6,.8,40),flm=M(0x23292c,{roughness:.45});
-  for(const s of[-1,1])put(flg,flm,s*31,0,0,spool,0,Math.PI/2);rod(30,58,'x',flm,0,0,0,spool,40);
-  const coil=new T.Mesh(new T.CylinderGeometry(1,1,58,72,1),spoolMat);coil.rotation.z=Math.PI/2;coil.castShadow=coil.receiveShadow=true;spool.add(coil);spool.userData.coil=coil;
+  // Spool: a reel with real windings, hanging from the top frame on a bracket
+  const S=new T.Vector3(-238,46,196);
+  {const p=new T.Shape();p.moveTo(-11,130);p.lineTo(11,130);p.lineTo(8,14);p.absarc(0,0,15,.9,Math.PI-.9,true);p.lineTo(-11,130);const arm=solid(p,7,1,20);arm.rotateY(Math.PI/2);const m=arm;m.rotateX(Math.PI/2);put(m,shellM,-197,46,196);
+    slab(9,64,30,5,shellM,-197,46,322,rig,1.6);for(const y of[24,68])screw(-203,y,322,'x',rig,4)}
+  rod(9.5,92,'x',alu,-240,46,196);rod(15,5,'x',yellow,-287,46,196);rod(6,4,'x',bolt,-291,46,196,rig,6);rod(12.5,5,'x',chrome,-203.5,46,196);
+  spool=new T.Group();spool.position.copy(S);rig.add(spool);spoolMat=M(0xf2c230,{roughness:.36});
+  const flm=M(0x39434a,{roughness:.45}),lip=M(0x4a565d,{roughness:.36}),W=6,spoke=.17;
+  const fl=disc(97);for(let k=0;k<W;k++){const a=k*TAU/W+spoke,b=(k+1)*TAU/W-spoke,h=new T.Path(),R1=82,R0=45,c=5;
+    // windows with rounded corners
+    h.absarc(0,0,R1,a+c/R1,b-c/R1);h.quadraticCurveTo(Math.cos(b)*R1,Math.sin(b)*R1,Math.cos(b)*(R1-c),Math.sin(b)*(R1-c));h.lineTo(Math.cos(b)*(R0+c),Math.sin(b)*(R0+c));h.quadraticCurveTo(Math.cos(b)*R0,Math.sin(b)*R0,Math.cos(b-c/R0)*R0,Math.sin(b-c/R0)*R0);h.absarc(0,0,R0,b-c/R0,a+c/R0,true);h.quadraticCurveTo(Math.cos(a)*R0,Math.sin(a)*R0,Math.cos(a)*(R0+c),Math.sin(a)*(R0+c));h.lineTo(Math.cos(a)*(R1-c),Math.sin(a)*(R1-c));h.quadraticCurveTo(Math.cos(a)*R1,Math.sin(a)*R1,Math.cos(a+c/R1)*R1,Math.sin(a+c/R1)*R1);fl.holes.push(h)}
+  for(let k=1;k<W;k+=2)for(const d of[-.07,.07])fl.holes.push(hole(1.7,Math.cos((k+.5)*TAU/W+d)*90,Math.sin((k+.5)*TAU/W+d)*90)); // where the loose end is tucked in
+  fl.holes.push(hole(14,0,0));const flg=solid(fl,3.4,.7,36);
+  const ribs=(r,t,x)=>{const o=put(new T.TorusGeometry(r,t,8,80),lip,x,0,0,spool,0,Math.PI/2);return o};
+  reelC=document.createElement('canvas');reelC.width=reelC.height=1024;reelT=new T.CanvasTexture(reelC);reelT.colorSpace=T.SRGBColorSpace;reelT.anisotropy=8;const ink=new T.MeshStandardMaterial({map:reelT,transparent:true,roughness:.6,depthWrite:false});
+  for(const q of[-1,1]){put(flg,flm,q*31.5,0,0,spool,0,Math.PI/2);ribs(96,1.9,q*31.5);ribs(84.5,.9,q*33.2);ribs(43,1.1,q*33.2);ribs(16.5,2,q*33.4);
+    for(let k=0;k<W;k++){const t=(k+.5)*TAU/W;if(k%3===(q>0?2:0))continue;const o=put(new T.BoxGeometry(1.8,38,2.6),lip,q*33.4,0,0,spool);o.position.y=Math.cos(t)*63.5;o.position.z=Math.sin(t)*63.5;o.rotation.x=t}
+    const d=put(new T.RingGeometry(18,95,96),ink,q*33.45,0,0,spool,0,q*Math.PI/2);d.rotation.z=q>0?0:Math.PI;d.castShadow=false;d.renderOrder=1}
+  rod(33,60,'x',flm,0,0,0,spool,64);
+  const coil=new T.Mesh(new T.BufferGeometry(),spoolMat);coil.castShadow=coil.receiveShadow=true;spool.add(coil);spool.userData={coil,r:0};
 
-  cable=new T.Group();rig.add(cable);cable.userData={feed:new T.Mesh(new T.BufferGeometry(),new T.MeshStandardMaterial({color:0xf0f5f6,roughness:.25,transparent:true,opacity:.62})),loom:new T.Mesh(new T.BufferGeometry(),M(0x171c1f,{roughness:.8,bumpMap:grain(64,0,255,[40,4]),bumpScale:1}))};for(const o of[cable.userData.feed,cable.userData.loom]){o.castShadow=true;cable.add(o)}
+  cable=new T.Group();rig.add(cable);cable.userData={feed:new T.Mesh(new T.BufferGeometry(),new T.MeshStandardMaterial({color:0xf0f5f6,roughness:.25,transparent:true,opacity:.62})),loom:new T.Mesh(new T.BufferGeometry(),M(0x171c1f,{roughness:.8,bumpMap:grain(64,0,255,[40,4]),bumpScale:1}))};{const u=cable.userData;u.strand=new T.Mesh(new T.CylinderGeometry(1.15,1.15,1,10),spoolMat);u.strand.rotation.x=Math.PI/2;u.collar=new T.Mesh(solid(Object.assign(disc(4.6),{holes:[hole(1.6,0,0)]}),12,1,20),yellow)}for(const o of[cable.userData.feed,cable.userData.loom,cable.userData.strand,cable.userData.collar]){o.castShadow=true;cable.add(o)}
 
   // Screen, on a tilted pod
   const pod=new T.Group();pod.position.set(118,-206,-26);pod.rotation.x=Math.PI/2-.42;rig.add(pod);slab(134,76,16,9,shellM,0,0,-8,pod,3);slab(128,70,2.4,7,rubber,0,0,1,pod,.8);
@@ -117,7 +130,7 @@ function build(){
   grid0=new T.GridHelper(220,22,0xbfe0d2,0xbfe0d2);grid0.rotation.x=Math.PI/2;grid0.position.z=.02;grid0.material.transparent=true;grid0.material.opacity=.2;grid0.material.depthWrite=false;grid0.visible=false;rig.add(grid0);
   mat=M(0xffffff,{roughness:.46});
   for(const p of[rig,beam,head,bed,spool,...wheels,...fans])join(p);
-  tone();label('workbench');
+  tone();reel();label('workbench');
 }
 
 // Everything happens on one bench. 'home' and 'show' have the whole printer; 'plate' is just its plate, brought down
@@ -132,6 +145,24 @@ const PARK=78; // how far the plate waits below the nozzle
 export function home(dx,dy=0,how='whole'){if(how!=='whole')return look(how);look('stay');const k=Math.max(1,1.28/K.aspect());K.fly([-34,0,98],[-34+505*k,-880*k,98+215*k],[dx,dy])}
 // The spool, and anything printed from it, take the color of the spool that's loaded. Black is lifted a little so it has a shape.
 const hue=c=>{const k=new T.Color(c||'#f2c230'),h={};k.getHSL(h);if(h.l<.22)k.setHSL(h.h,h.s*.6,.24);if(h.l>.9)k.setHSL(h.h,h.s,.86);return k};
+// Filament wound on the reel: every turn is its own rounded ridge, across the top and up both sides.
+function wind(r){const u=spool.userData;if(Math.abs(u.r-r)<.6)return;u.r=r;const w=2.6,X=29.2,n=Math.round(2*X/w),P=[],up=(a,b)=>new T.Vector2(a,b);
+  let seed=5;const wob=()=>{seed=(seed*16807)%2147483647;return seed/2147483647-.5};
+  const m=Math.max(1,Math.round((r-33)/w)),rh=(r-33)/m,arc=[-1,-.55,0,.55,.96];
+  for(let i=0;i<m;i++){const j=wob()*.5;for(const t of arc)P.push(up(33+(i+.5+t/2)*rh,-X-Math.sqrt(1-t*t)*1.05-j*.5))}
+  for(let i=0;i<n;i++){const j=wob()*.7;for(const t of arc)P.push(up(r-1+Math.sqrt(1-t*t)*1.15+j*.5,-X+(i+.5+t/2)*(2*X/n)))}
+  for(let i=m-1;i>=0;i--){const j=wob()*.5;for(const t of arc)P.push(up(33+(i+.5-t/2)*rh,X+Math.sqrt(1-t*t)*1.05+j*.5))}
+  const g=new T.LatheGeometry(P,80);g.rotateZ(-Math.PI/2);u.coil.geometry.dispose();u.coil.geometry=g}
+// What's printed on the reel: the material and name of the loaded spool, and a scale for how much is left.
+let reeled='';export function reel(sp){if(!reelC)return;const key=sp?[sp.name,sp.material,sp.full].join('|'):'';if(key===reeled&&reeled!=='')return;reeled=key||' ';const c=reelC.getContext('2d'),f='Bahnschrift,"Segoe UI",sans-serif',k=512/95;c.clearRect(0,0,1024,1024);c.save();c.translate(512,512);c.fillStyle='#e6ece8';c.textAlign='center';c.textBaseline='middle';
+  const round=(t,R,mid,px,flip)=>{c.font=`600 ${px}px ${f}`;const W=[...t].map(x=>c.measureText(x).width+px*.06),all=W.reduce((a,b)=>a+b,0)/R;let a=mid-(flip?-1:1)*all/2;[...t].forEach((x,i)=>{const h=W[i]/R/2*(flip?-1:1);a+=h;c.save();c.rotate(a);c.translate(0,flip?R:-R);c.fillText(x,0,0);c.restore();a+=h})};
+  const kg=sp?(sp.full>=1000?+(sp.full/1000).toFixed(2)+' kg':Math.round(sp.full)+' g'):'1.75 mm';
+  for(const q of[0,1]){round((sp?.material||'filament'),30.5*k,q*Math.PI,60);round(kg,30.5*k,q*Math.PI+Math.PI/2,40)}
+  if(sp)for(const q of[0,1,2])round(sp.name.slice(0,22),89.6*k,q*TAU/3+TAU/12,30);
+  c.fillStyle='rgba(230,236,232,.75)';
+  // how full it is, up two of the spokes
+  for(const q of[0,1]){c.save();c.rotate(q*Math.PI+TAU/12);for(let i=0;i<=4;i++){const R=(47+i*8.2)*k;c.fillRect(-13,-R,26,3);if(i%2===0){c.font=`600 22px ${f}`;c.fillText(i*25,0,-R-15)}}c.restore()}
+  c.restore();reelT.needsUpdate=true}
 export function tone(c){spoolMat.color.copy(hue(c))}
 // The printer's own name goes on its front.
 let named='';export function label(t){if(!plate||t===named)return;named=t;const cv=plate.image,c=cv.getContext('2d');let z=74;do{c.font=`600 ${z}px Bahnschrift,"Segoe UI",sans-serif`;z-=4}while(c.measureText(t).width>1000&&z>26);c.clearRect(0,0,1024,120);c.fillStyle='#e9eeec';c.textBaseline='middle';c.fillText(t,8,62);plate.needsUpdate=true;K.draw()}
@@ -177,6 +208,7 @@ let lifted=[0,0];
 export const isUnder=()=>under;let told=null;export const onFlip=f=>told=f;
 function side(z){const u=mode==='plate'&&z<-1;if(u===under)return;under=u;for(const o of bed.children)if(o!==shell&&o!==core&&o!==tip)o.visible=!u;mats.visible=!u;below.visible=u;grid0.visible=u;told?.(u)}
 
+const MOUTH=306; // where the feed tube starts, above the reel
 let roll=0,pose=null,when=0;
 export function place(t,s={}){
   if(!rig)return;let x=0,y=60,z=s.active===false?PARK:pose?.z??0,p=null;const now=performance.now(),dt=Math.min(.1,(now-when)/1000);when=now;
@@ -188,10 +220,10 @@ export function place(t,s={}){
     tip.visible=!!(p&&p.printing&&p.u>0);if(tip.visible){let lo=0,hi=ln.from.length-1;while(lo<hi){const m=(lo+hi+1)>>1;ln.from[m]<=n?lo=m:hi=m-1}const q=lo*7,sg=ln.seg;if(sg[q]===undefined)tip.visible=false;else{tip.setMatrixAt(0,lay(sg[q],sg[q+1],p.x,p.y,sg[q+4],sg[q+5]));tip.setColorAt(0,tip.userData.tint(sg[q+6],sg[q+4],sg[q+5]));tip.instanceMatrix.needsUpdate=true;tip.instanceColor.needsUpdate=true}}}
   const hot=Math.max(0,Math.min(1,((s.nozzle??(s.active===false?20:220))-60)/180));glow.emissiveIntensity=hot*.16;
   strip.material.emissiveIntensity=s.light?2.2:0;lamp.intensity=s.light?160:0;if(!s.still||hot>.5)for(const f of fans)f.rotation.y+=dt*(s.still?5:16);led.material.emissive.set(s.still?0xf2b91d:0x5fe08a);
-  if(p?.printing&&!s.still)roll+=.004;spool.rotation.x=roll;const fill=Math.max(.05,Math.min(1,s.spool??.7)),r=32+58*fill;spool.userData.coil.scale.set(r,1,r);
-  if(cable.visible){const hx=x,hy=y+4,u=cable.userData,V=(a,b,c)=>new T.Vector3(a,b,c);u.feed.geometry.dispose();u.feed.geometry=new T.TubeGeometry(new T.CubicBezierCurve3(V(-238,46-r,196),V(-238,-70-r*.3,470),V(hx-40,hy,520),V(hx,hy-4,N+86)),40,1.9,8);u.loom.geometry.dispose();u.loom.geometry=new T.TubeGeometry(new T.CubicBezierCurve3(V(60,186,300),V(60,200,430),V(hx+30,hy+40,440),V(hx+12,hy+8,N+84)),36,4,8)}
+  if(p?.printing&&!s.still)roll+=.004;spool.rotation.x=roll;const fill=Math.max(.05,Math.min(1,s.spool??.7)),r=32+58*fill;wind(r);
+  if(cable.visible){const hx=x,hy=y+4,u=cable.userData,V=(a,b,c)=>new T.Vector3(a,b,c);u.strand.scale.y=MOUTH-190;u.strand.position.set(-238,46-r,(MOUTH+190)/2);u.collar.position.set(-238,46-r,MOUTH+2);u.feed.geometry.dispose();u.feed.geometry=new T.TubeGeometry(new T.CubicBezierCurve3(V(-238,46-r,MOUTH),V(-238,46-r,MOUTH+150),V(hx-40,hy,520),V(hx,hy-4,N+86)),40,1.9,8);u.loom.geometry.dispose();u.loom.geometry=new T.TubeGeometry(new T.CubicBezierCurve3(V(60,186,300),V(60,200,430),V(hx+30,hy+40,440),V(hx+12,hy+8,N+84)),36,4,8)}
   const idle=s.share==null,pct=Math.round((s.share||0)*100),txt=[s.title,s.line,pct,s.nozzleText,s.still,idle].join('|');if(txt!==last){last=txt;const c=sctx,f='Bahnschrift,"Segoe UI",sans-serif';c.fillStyle='#0a201d';c.fillRect(0,0,768,400);screen.needsUpdate=true;c.textBaseline='middle';
-    if(idle){c.textAlign='left';c.fillStyle='#eef4f2';let z=108;do{c.font=`600 ${z}px ${f}`;z-=6}while(c.measureText(s.title||'').width>660&&z>40);c.fillText(s.title||'',54,124);c.fillStyle='#a2b9b0';c.font='44px '+f;c.fillText((s.line||'').slice(0,30),56,212);c.fillStyle='#f2c230';c.fillRect(56,262,656,4);c.fillStyle='#ffb27a';c.font='600 52px '+f;c.fillText(s.nozzleText||'',56,324)}else{
+    if(idle){c.textAlign='left';c.fillStyle='#eef4f2';let z=108;do{c.font=`600 ${z}px ${f}`;z-=6}while(c.measureText(s.title||'').width>660&&z>40);c.fillText(s.title||'',54,124);c.fillStyle='#a2b9b0';z=44;do{c.font=`${z}px ${f}`;z-=2}while(c.measureText(s.line||'').width>656&&z>24);c.fillText(s.line||'',56,212);c.fillStyle='#f2c230';c.fillRect(56,262,656,4);c.fillStyle='#ffb27a';c.font='600 52px '+f;c.fillText(s.nozzleText||'',56,324)}else{
     c.lineCap='round';c.lineWidth=30;c.strokeStyle='#22363e';c.beginPath();c.arc(186,200,120,0,TAU);c.stroke();if(pct>0){c.strokeStyle='#f2b91d';c.beginPath();c.arc(186,200,120,-Math.PI/2,-Math.PI/2+TAU*Math.min(1,s.share));c.stroke()}
     c.fillStyle='#eef4f2';c.textAlign='center';c.textBaseline='middle';c.font='600 76px '+f;c.fillText(pct+'%',186,206);c.textAlign='left';c.font='600 50px '+f;c.fillText((s.title||'').slice(0,17),358,118);c.fillStyle='#a3b8be';c.font='38px '+f;c.fillText((s.line||'').slice(0,22),358,184);c.fillStyle='#22363e';c.fillRect(358,232,372,3);c.fillStyle='#ff9a5c';c.font='600 40px '+f;c.fillText(s.nozzleText||'',358,288)}}
   if(aim){const f=s.still?1:.1,dx=(x-aim.x)*f,dy=(y-aim.y)*f;aim.x+=dx;aim.y+=dy;K.shift(dx,dy)}
