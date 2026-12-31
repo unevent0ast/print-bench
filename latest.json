@@ -1,12 +1,12 @@
 {
- "version": "2.1.0",
+ "version": "2.2.0",
  "file": "Print Bench.exe",
- "sha256": "8056c7ed5225e6911e123c505add411f37f787436f2370fca563335633880601",
- "size": 10746880,
+ "sha256": "5093ec0eb306c303e953bd98f3d7bccddcca93c7b8f40df5918c6981688c52ac",
+ "size": 10753536,
  "notes": [
-  "Preheat fixed: it tries a second way to reach the printer, and only says heating once the temperature rises",
-  "An X in the corner of every pop-up and side panel",
-  "Paste an Amazon link or product title to fill in a new spool, with an Order again link after",
-  "Numbers stay on the same line as their units"
+  "Print path is drawn as real shaded lines, colored by type or by filament",
+  "Look at any part from underneath: drag past the edge, or press From below",
+  "Sharp edges are outlined on models",
+  "Preheat clears the old target first, and shows what it tried if the printer stays cold"
  ]
 }

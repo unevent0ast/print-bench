@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"errors"
+	"fmt"
 	"net"
 	"strconv"
 	"strings"
@@ -17,10 +18,11 @@ const linePort = "8899" // the printer's older text command port
 
 // Warming is what the app knows about a preheat it was asked for.
 type Warming struct {
-	Step   string `json:"step"` // asking, trying, heating, failed, cooling, stuck, or empty
-	Nozzle int    `json:"nozzle"`
-	Bed    int    `json:"bed"`
-	Why    string `json:"why,omitempty"`
+	Step   string   `json:"step"` // asking, trying, heating, failed, cooling, stuck, or empty
+	Nozzle int      `json:"nozzle"`
+	Bed    int      `json:"bed"`
+	Why    string   `json:"why,omitempty"`
+	Log    []string `json:"log,omitempty"` // what was tried, for working out why it failed
 }
 
 var heatWait = [2]time.Duration{12 * time.Second, 30 * time.Second}
@@ -76,10 +78,31 @@ func (a *App) setWarming(k int64, w Warming) {
 // preheat asks the printer to warm up, checks that it does, and tries the other way in if it doesn't.
 func (a *App) preheat(nozzle, bed int) error {
 	p := a.printer()
+	began, log := time.Now(), []string{}
+	note := func(what string) {
+		st := p.Status()
+		l := fmt.Sprintf("%2.0f s: %s. ", time.Since(began).Seconds(), what)
+		if st.OK {
+			l += fmt.Sprintf("Printer says %s, nozzle %.0f of %.0f, plate %.0f of %.0f", st.State, st.Nozzle, st.NozzleT, st.Bed, st.BedT)
+		} else {
+			l += "No answer: " + st.Error
+		}
+		log = append(log, l)
+	}
+	start := p.Status()
+	note("Before, firmware " + start.Firmware)
+	// The printer can hold on to an old target after its heaters go off, and then skip a request for the
+	// same number as no change. Clearing it first makes every request a new one.
+	if start.NozzleT > 0 || start.BedT > 0 {
+		p.heat(-100, -100)
+		time.Sleep(1500 * time.Millisecond)
+		p.heat(nozzle-5, max(bed-5, 0)) // a new number, in case it still remembers the old one
+		time.Sleep(1500 * time.Millisecond)
+		note("Cleared the old target")
+	}
 	if err := p.heat(nozzle, bed); err != nil {
 		return err
 	}
-	start := p.Status()
 	k := a.warm.Add(1)
 	a.setWarming(k, Warming{Step: "asking", Nozzle: nozzle, Bed: bed})
 	a.busy.Add(1)
@@ -91,34 +114,58 @@ func (a *App) preheat(nozzle, bed int) error {
 			a.setWarming(k, Warming{Step: "heating", Nozzle: nozzle, Bed: bed})
 		} else if a.stillWanted(k, p) {
 			a.setWarming(k, Warming{Step: "trying", Nozzle: nozzle, Bed: bed})
+			note("Asked once")
+			// Again from zero, by way of a slightly different number.
+			p.heat(-100, -100)
+			time.Sleep(1500 * time.Millisecond)
+			p.heat(nozzle-5, max(bed-5, 0))
+			time.Sleep(1500 * time.Millisecond)
+			p.heat(nozzle, bed)
+			if a.warmsUp(k, p, start, nozzle, bed, heatWait[0]) {
+				a.setWarming(k, Warming{Step: "heating", Nozzle: nozzle, Bed: bed})
+				a.keepWarm(k, p, off)
+				return
+			}
+			if !a.stillWanted(k, p) {
+				return
+			}
+			note("Asked again from zero")
 			err := p.lines("M104 S"+strconv.Itoa(nozzle), "M140 S"+strconv.Itoa(bed))
 			if a.warmsUp(k, p, start, nozzle, bed, heatWait[1]) {
 				a.setWarming(k, Warming{Step: "heating", Nozzle: nozzle, Bed: bed})
 			} else if a.stillWanted(k, p) {
 				w := Warming{Step: "failed", Nozzle: nozzle, Bed: bed, Why: "it took the command but stayed cold"}
 				if err != nil {
-					w.Why = err.Error()
+					note("Other port: " + err.Error())
+				} else {
+					note("Other port accepted it")
 				}
+				w.Log = log
 				a.coolNow(p) // so it can't start heating later, when nobody expects it
 				a.setWarming(k, w)
 				return
 			}
 		}
-		for time.Now().Before(off) {
-			time.Sleep(3 * time.Second)
-			if a.warm.Load() != k {
-				return
-			}
-			if st := p.Status(); st.OK && !idleState(st.State) {
-				a.setWarming(k, Warming{}) // a print has it now
-				return
-			}
-		}
-		if a.stillWanted(k, p) {
-			a.coolDown()
-		}
+		a.keepWarm(k, p, off)
 	}()
 	return nil
+}
+
+// keepWarm waits for a print to take over, and turns the heat off if none does.
+func (a *App) keepWarm(k int64, p Printer, off time.Time) {
+	for time.Now().Before(off) {
+		time.Sleep(3 * time.Second)
+		if a.warm.Load() != k {
+			return
+		}
+		if st := p.Status(); st.OK && !idleState(st.State) {
+			a.setWarming(k, Warming{}) // a print has it now
+			return
+		}
+	}
+	if a.stillWanted(k, p) {
+		a.coolDown()
+	}
 }
 
 func (a *App) stillWanted(k int64, p Printer) bool {

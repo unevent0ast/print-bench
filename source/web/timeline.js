@@ -1,10 +1,14 @@
+// What a line is for. The numbers index ROLES.
+export const ROLES=['Outer wall','Inner wall','Support','Brim and priming','Top surface','Overhang','Bridge','Sparse infill','Solid infill','Bottom surface'];
+const KIND={'Outer wall':0,'Inner wall':1,Support:2,'Support interface':2,'Support transition':2,Brim:3,Skirt:3,Custom:3,'Prime tower':3,'Top surface':4,Ironing:4,'Overhang wall':5,Bridge:6,'Internal Bridge':6,'Internal bridge':6,'Sparse infill':7,'Internal solid infill':8,'Gap infill':8,'Bottom surface':9};
+
 // Reads a print file into a timeline: where the nozzle is at every moment, and which layer that is.
 export function timeline(text,seconds){
   const X=[],Y=[],Z=[],TM=[],EX=[],SEG=[],starts=[],LAY=[];let x=0,y=0,z=0,f=3000,t=0,acc=5000,rel=false,erel=false,le=0,out=0,h=.2,lz=0,kind=1,count=0,i=0;const n=text.length;
-  const KIND={'Outer wall':0,'Overhang wall':0,'Top surface':4,Ironing:4,'Bottom surface':0,Bridge:0,'Inner wall':1,Support:2,'Support interface':2,Brim:3,Skirt:3,Custom:3};let type=3;
+  let type=3;
   X.push(0);Y.push(0);Z.push(0);TM.push(0);EX.push(0);
   while(i<n){let j=text.indexOf('\n',i);if(j<0)j=n;const l=text.slice(i,j);i=j+1;const c=l.charCodeAt(0);
-    if(c===59){if(l.startsWith(';TYPE:'))type=KIND[l.slice(6).trim()]??1;else if(l.startsWith(';LAYER_CHANGE')){starts.push(t);LAY.push(count)}else if(l.startsWith(';Z:')){const v=parseFloat(l.slice(3));if(v>lz)h=v-lz;lz=v}continue}
+    if(c===59){if(l.startsWith(';TYPE:'))type=KIND[l.slice(6).trim()]??8;else if(l.startsWith(';LAYER_CHANGE')){starts.push(t);LAY.push(count)}else if(l.startsWith(';Z:')){const v=parseFloat(l.slice(3));if(v>lz)h=v-lz;lz=v}continue}
     if(c===77){if(l.startsWith('M83'))erel=true;else if(l.startsWith('M82'))erel=false;else if(l.startsWith('M204')){const m=/[SP](\d+)/.exec(l);if(m&&+m[1]>0)acc=+m[1]}continue}
     if(c===83){const m=/ACCEL=(\d+)/.exec(l);if(m&&+m[1]>0)acc=+m[1];continue}
     if(c!==71)continue;

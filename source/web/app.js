@@ -37,6 +37,7 @@ const dur=s=>{s=Math.round(s/60);return s>=60?`${Math.floor(s/60)} h ${s%60} min
 const nice=(s,v)=>s.bool?(v==='1'?'On':'Off'):s.opts?v.replace(/[_-]/g,' ').replace('(auto)',''):v+(s.unit&&!s.pct?' '+s.unit:'');
 const def=c=>S.settings.find(s=>s.kind===c.kind&&s.key===c.key)||{};
 
+R3.onFlip(u=>{const b=$('#flip');if(b)b.textContent=u?'From above':'From below'});
 async function boot(){
   webgl=V.start();if(!webgl)$('#view').append(el('p',{style:'color:#fff;padding:80px 20px'},'The 3D preview needs graphics acceleration. Slicing and printing still work.'));
   desk=await api('desk');foot();await refresh();poll();checkUpdate();if(!S.hasCode||!S.orcaOK)setup();
@@ -88,9 +89,9 @@ function deskText(){if(P||D)return;const f=followed(),on=working()&&st.file,sp=s
   const sub=!st?'':warm()?warm()[1]:!st.ok?cap(st.error)+(/[.!?]$/.test(st.error)?'':'.'):on?[name,st.layers>0&&st.layer>0&&`layer ${st.layer} of ${st.layers}`].filter(Boolean).join(', '):st.state==='error'?'Its own screen says what went wrong.':st.state==='completed'?'Let the plate cool before you take the part off.':(lp=>lp?`Last print: ${lp.p.name} v${lp.v.n}, ${{done:'finished',stopped:'stopped',never:'didn\'t start'}[lp.x.outcome]||'ended'}`:'')(lastPrint());
   $('#deskText').replaceChildren(...[el('h1',{},big?Math.round(st.progress*100)+'%':word()),big&&el('p.lead',{},st.left>0?`${cap(dur(st.left))} left, done about ${clockAt(st.left)}`:'Printing'),sub&&el('p'+(st?.ok===false?'.soft':''),{},sub),
     st?.ok&&el('dl.read',{},[['Nozzle',temp(st.nozzle,st.nozzleTarget)],['Plate',temp(st.bed,st.bedTarget)]].map(([k,v])=>el('div',{},el('dt',{},k),el('dd',{},v))),el('div',{},el('dt',{},'Spool'),el('dd',{},sp?[el('i.dot',{style:`background:${sp.color}`}),`${sp.name}, ${Math.round(sp.left)} g`]:'Not set')))].filter(Boolean));
-  const pa=/^paus/.test(st?.state||''),hot=['asking','trying','heating','stuck'].includes(st?.warming?.step)&&!on,key=[hot,st?.ok,st?.state,!!on,!!f,!!sp,S.projects?.length>0].join();if(key===deskText.key)return;deskText.key=key;
+  const pa=/^paus/.test(st?.state||''),hot=['asking','trying','heating','stuck'].includes(st?.warming?.step)&&!on,key=[st?.warming?.step,hot,st?.ok,st?.state,!!on,!!f,!!sp,S.projects?.length>0].join();if(key===deskText.key)return;deskText.key=key;
   const cam=el('select',{'aria-label':'Camera',onchange:e=>{if(show){show.view=e.target.value;R3.home(...shove(),show.view)}}},[['whole','Whole printer'],['close','Close-up'],['follow','Follow nozzle']].map(([v,l])=>el('option',{value:v,selected:v===show?.view},l)));
-  $('#deskActs').replaceChildren(...[st&&!st.ok&&el('button.main',{onclick:()=>setup()},'Open Setup'),on&&el(pa?'button.main':'button',{onclick:()=>job(pa?'continue':'pause')},pa?'Resume':'Pause'),on&&el('button',{onclick:stopDlg},'Stop'),f&&webgl&&cam,hot&&el('button.main',{onclick:e=>work(e.currentTarget,'Sending',async()=>{await api('control',{action:'cool'});setTimeout(once,500)})},'Cool down'),st?.ok&&el('button',{onclick:controls},'Light, heat and speed'),st?.ok&&!sp&&el('button',{onclick:()=>spools()},'Set the spool')].filter(Boolean))}
+  $('#deskActs').replaceChildren(...[st&&!st.ok&&el('button.main',{onclick:()=>setup()},'Open Setup'),on&&el(pa?'button.main':'button',{onclick:()=>job(pa?'continue':'pause')},pa?'Resume':'Pause'),on&&el('button',{onclick:stopDlg},'Stop'),f&&webgl&&cam,st?.warming?.step==='failed'&&el('button.main',{onclick:()=>dialog('What the app tried',el('code',{style:'white-space:pre-wrap'},(st.warming?.log||[]).join('\n')),el('p.small.muted',{},'Copy this or take a screenshot of it, so the cause can be worked out.'))},'What it tried'),hot&&el('button.main',{onclick:e=>work(e.currentTarget,'Sending',async()=>{await api('control',{action:'cool'});setTimeout(once,500)})},'Cool down'),st?.ok&&el('button',{onclick:controls},'Light, heat and speed'),st?.ok&&!sp&&el('button',{onclick:()=>spools()},'Set the spool')].filter(Boolean))}
 // The few things worth doing next, most pressing first.
 function todo(){const out=[],seen=new Set(),add=(p,v,t,d,go)=>{if(p&&seen.has(p.id))return;p&&seen.add(p.id);out.push({p,v,t,d,go})},to=(p,v,t)=>async()=>{await open(p,v.n);tab=t;panel()};
   const busy=working(),a=desk.active&&S.projects.find(x=>x.id===desk.active.project);if(a&&busy)seen.add(a.id);
@@ -119,12 +120,13 @@ const stage=$('#stage');
 for(const n of['dragover','dragleave','drop'])addEventListener(n,e=>{e.preventDefault();stage.classList.toggle('drop',n==='dragover');if(n==='drop'&&e.dataTransfer.files[0]){const f=e.dataTransfer.files[0];near=P?.group||null;P&&!/\.printbench$/i.test(f.name)?dropped(f):bring(f,null)}});
 function dropped(f){dialog('Where does this file go?',el('p',{},f.name),el('div.row',{},el('button.main',{type:'button',onclick:()=>{close();bring(f,P)}},`New version of ${P.name}`),el('button',{type:'button',onclick:()=>{close();bring(f,null)}},'New file'),el('button.quiet',{type:'button',onclick:close},'Cancel')))}
 
-let seq=0;const plateScene=()=>{document.body.dataset.scene='plate';if(webgl){R3.stand('plate');V.tint(spoolOn()?.color)}};
+let lineTypes=true;let seq=0;const plateScene=()=>{document.body.dataset.scene='plate';if(webgl){R3.stand('plate');V.tint(spoolOn()?.color)}};
 async function view(){
   const k=++seq;leaveShow();if(mode==='printer'&&webgl){$('#layers').hidden=true;tools();return enterShow(k)}$('#empty').replaceChildren();tools();$('#layers').hidden=true;if(!webgl)return;plateScene();
   if(ver.type==='gcode'&&mode==='model')mode='path';if(mode==='path'&&!ver.info)mode='model';
   try{const r=await fetch('/api/'+url(mode==='path'?'print.gcode':'model.stl'));if(!r.ok)throw Error("The preview couldn't be loaded.");
-    if(mode==='path'){const t=await r.text();if(k!==seq)return;const n=V.showGcode(t);const s=$('#layer');s.max=n;s.value=n;$('#layers').hidden=false;const set=()=>{$('#layerOut').textContent=`${s.value} of ${n}`;V.layer(+s.value)};s.oninput=set;set()}
+    if(mode==='path'){const t=await r.text();if(k!==seq)return;V.clear();const tl=timeline(t,secs(ver.info.time)),n=tl.layers.length,s=$('#layer');s.max=n;s.value=n;$('#layers').hidden=false;const set=()=>{$('#layerOut').textContent=`${s.value} of ${n}`;R3.upTo(+s.value)};s.oninput=set;
+      const paint=frame=>{R3.preview(tl,{color:spoolOn()?.color,byType:lineTypes,frame});set();$('#kinds').replaceChildren(el('div.sw',{role:'group','aria-label':'Color by'},[['Line type',true],['Filament',false]].map(([l,v])=>el('button',{'aria-pressed':String(lineTypes===v),onclick:()=>{lineTypes=v;paint(false)}},l))),...(lineTypes?R3.kinds().map(x=>el('span.kind',{},el('i',{style:`background:${x.color}`}),x.name)):[]))};paint(true)}
     else{const b=await r.arrayBuffer();if(k!==seq)return;V.showModel(b);tools(V.transform(ver.transform,true))}}catch(e){fail(e)}}
 const liveHere=()=>{const f=P&&followed();return!!f&&f.p.id===P.id&&f.v.n===ver.n};
 function tools(d){
@@ -134,6 +136,7 @@ function tools(d){
   t.replaceChildren(...[el('div.sw',{role:'group','aria-label':'Show'},ver.type!=='gcode'&&m('model','Model'),ver.info&&m('path','Print path'),ver.info&&webgl&&m('printer',liveHere()?'Live':'Simulate')),
     mode==='model'&&!['gcode','3mf'].includes(ver.type)&&[el('div.grp',{},el('span',{},'Turn'),turn('rx','X'),turn('ry','Y'),turn('rz','Z')),el('label.grp',{},'Scale % ',el('input',{type:'number',min:1,max:10000,step:'any',value:ver.transform.scale,onchange:e=>{const v=+e.target.value;v>=1&&v<=10000?move({scale:v}):e.target.value=ver.transform.scale}}))],
     mode==='model'&&d&&el('span.dims',{},d.map(x=>x.toFixed(1)).join(' x ')+' mm'+(ver.transform.copies>1?`, ${ver.transform.copies} copies`:''))].flat().filter(Boolean));
+  if(mode!=='printer'&&webgl){const u=el('button',{id:'flip',onclick:()=>R3.flip()},R3.isUnder()?'From above':'From below');t.querySelector('.sw')?.after(el('div.sw',{},u))}
   if(mode!=='model'&&!sliced())t.append(el('span',{},'From the last slice. The settings have changed since.'))}
 async function put(c,t){const r=await api(url('setup'),{combo:c,transform:t});return land(r)}
 // A printed version stays as it was, so the change may come back as a new version.

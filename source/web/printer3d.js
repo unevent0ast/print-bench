@@ -2,10 +2,10 @@
 // right, forward and back at a fixed height, and the plate goes down as the part grows.
 import * as T from './three.module.min.js';
 import {kit} from './viewer.js';
-import {at,strokes} from './timeline.js';
+import {at,strokes,ROLES} from './timeline.js';
 
 const N=236; // height of the nozzle tip above the base
-let K,rig=null,head,beam,bed,spool,cable,glow,lamp,key,strip,led,screen,sctx,fans=[],wheels=[],shell=null,core=null,tip=null,tl=null,ln=null,ghost=[],hide=[],aim=null,plate,mats,mode='',mat,last='',spoolMat,env=null,m4=new T.Matrix4();
+let under=false,below,grid0,byType=false,K,rig=null,head,beam,bed,spool,cable,glow,lamp,key,strip,led,screen,sctx,fans=[],wheels=[],shell=null,core=null,tip=null,tl=null,ln=null,ghost=[],hide=[],aim=null,plate,mats,mode='',mat,last='',spoolMat,env=null,m4=new T.Matrix4();
 
 // ---- Small shapes everything is made from ----
 const TAU=Math.PI*2;
@@ -112,6 +112,9 @@ function build(){
   key=new T.DirectionalLight(0xfff6ea,2.7);key.position.set(-260,-420,620);key.target.position.set(0,0,120);key.castShadow=true;key.shadow.mapSize.set(2048,2048);Object.assign(key.shadow.camera,{left:-380,right:380,top:380,bottom:-380,near:200,far:1300});key.shadow.radius=5;key.shadow.bias=-.0006;key.shadow.normalBias=.6;rig.add(key,key.target);
   const rim=new T.DirectionalLight(0x9fd0ea,1.1);rim.position.set(420,380,330);rig.add(rim);
   lamp=new T.PointLight(0xf4fbff,0,700,1.1);lamp.position.set(0,-120,300);rig.add(lamp);
+  // For looking up from underneath: the plate gives way to a thin outline, and a light comes on below
+  below=new T.DirectionalLight(0xffffff,2.6);below.position.set(-160,-260,-420);below.visible=false;rig.add(below,below.target);
+  grid0=new T.GridHelper(220,22,0xbfe0d2,0xbfe0d2);grid0.rotation.x=Math.PI/2;grid0.position.z=.02;grid0.material.transparent=true;grid0.material.opacity=.2;grid0.material.depthWrite=false;grid0.visible=false;rig.add(grid0);
   mat=M(0xffffff,{roughness:.46});
   for(const p of[rig,beam,head,bed,spool,...wheels,...fans])join(p);
   tone();label('workbench');
@@ -120,10 +123,10 @@ function build(){
 // Everything happens on one bench. 'home' and 'show' have the whole printer; 'plate' is just its plate, brought down
 // to the bench for working on a model.
 export function stand(m){
-  K=K||kit();if(!rig){build();env=surroundings(K.R);K.scene.add(rig);K.studio(env)}
-  const was=mode,plate_=m==='plate';mode=m;K.quiet(m==='show');if(m!=='show')drop();if(was===m)return;
+  K=K||kit();if(!rig){build();env=surroundings(K.R);K.scene.add(rig);K.studio(env);K.watch(side)}
+  const was=mode,plate_=m==='plate';mode=m;K.glow(plate_?.8:1.15);K.reach(Math.PI*(plate_?.985:.52));if(!plate_)side(1);K.quiet(m==='show');if(m!=='show')drop();if(was===m)return;
   if(plate_){if(was)K.lift(-bed.position.z);bed.position.z=0}else if(was==='plate'){bed.position.z=N-(pose?.z??PARK);K.lift(bed.position.z)}
-  mats.position.z=plate_?-14:0;for(const o of rig.children)if(!o.isLight&&o!==bed&&o!==mats&&o!==key.target)o.visible=!plate_;if(!plate_)look('stay');else K.draw()}
+  mats.position.z=plate_?-14:0;for(const o of rig.children)if(!o.isLight&&o!==bed&&o!==mats&&o!==key.target&&o!==grid0&&o!==below.target)o.visible=!plate_;if(!plate_)look('stay');else K.draw()}
 export const framePlate=()=>K.fly([0,0,0],[190,-370,250]);
 const PARK=78; // how far the plate waits below the nozzle
 export function home(dx,dy=0,how='whole'){if(how!=='whole')return look(how);look('stay');const k=Math.max(1,1.28/K.aspect());K.fly([-34,0,98],[-34+505*k,-880*k,98+215*k],[dx,dy])}
@@ -135,20 +138,23 @@ let named='';export function label(t){if(!plate||t===named)return;named=t;const 
 function drop(){for(const o of[shell,core,tip])if(o){bed.remove(o);o.geometry.dispose();o.dispose?.()}shell=core=tip=null;tl=ln=aim=null}
 
 // A stroke of plastic: top, sides and ends. The edges are lit as if rounded, so each one reads as a bead.
-const bar=()=>{const g=new T.BufferGeometry(),q=.72;g.setAttribute('position',new T.Float32BufferAttribute([0,-.5,0,1,-.5,0,1,.5,0,0,.5,0,0,-.5,-1,1,-.5,-1,1,.5,-1,0,.5,-1],3));g.setAttribute('normal',new T.Float32BufferAttribute([0,-q,.7,0,-q,.7,0,q,.7,0,q,.7,0,-1,-.15,0,-1,-.15,0,1,-.15,0,1,-.15],3));g.setIndex([0,1,2,0,2,3,0,4,5,0,5,1,3,2,6,3,6,7,1,5,6,1,6,2,0,3,7,0,7,4]);return g};
+const bar=()=>{const g=new T.BufferGeometry(),q=.72;g.setAttribute('position',new T.Float32BufferAttribute([0,-.5,0,1,-.5,0,1,.5,0,0,.5,0,0,-.5,-1,1,-.5,-1,1,.5,-1,0,.5,-1,0,-.5,-1,1,-.5,-1,1,.5,-1,0,.5,-1],3));g.setAttribute('normal',new T.Float32BufferAttribute([0,-q,.7,0,-q,.7,0,q,.7,0,q,.7,0,-1,-.15,0,-1,-.15,0,1,-.15,0,1,-.15,0,-.3,-1,0,-.3,-1,0,.3,-1,0,.3,-1],3));g.setIndex([8,10,9,8,11,10,0,1,2,0,2,3,0,4,5,0,5,1,3,2,6,3,6,7,1,5,6,1,6,2,0,3,7,0,7,4]);return g};
+// How each kind of line is treated (outside, inside, support, brim, top), and its color when colored by kind.
+const BASE=[0,1,2,3,4,0,0,1,1,0],HUES=['#ee7a2e','#f3cf3c','#4fb96b','#8fa9ad','#e24b5b','#3b62e0','#38a3c7','#a8452f','#8d62c9','#5f79d8'];
+export const kinds=()=>{if(!ln)return[];const on=new Set();for(let i=6;i<ln.seg.length;i+=7)on.add(ln.seg[i]);return[...on].sort((a,b)=>a-b).map(k=>({name:ROLES[k],color:HUES[k]}))};
 const DEEP=90000; // most inside strokes to draw at once
 // The outside is drawn for the whole part. The inside is only drawn for the newest layers, because the rest is covered.
 export function load(line,o={}){
   drop();tl=line;ln=strokes(line);const c=hue(o.color);mat.color.set(0xffffff);spoolMat.color.copy(c);
-  const s=ln.seg,n=ln.from.length,tint=(k,z,h)=>{const q=(Math.round(z/h)%2?.93:1),t=c.clone();if(k===3)return t.lerp(new T.Color(0x93a6ad),.72).multiplyScalar(.8);if(k===2)return t.set(0x6fa9c4).multiplyScalar(q);if(k===1)return t.multiplyScalar(.6*q);if(k===4)return t.multiplyScalar(q).lerp(new T.Color(0xffffff),.1);return t.multiplyScalar(q)};
-  const outs=[],ins=[];for(let i=0;i<n;i++)(s[i*7+6]===1?ins:outs).push(i);
+  const s=ln.seg,n=ln.from.length,tint=(role,z,h)=>{const q=(Math.round(z/h)%2?(byType?.88:.9):1),t=c.clone();if(byType)return t.set(HUES[role]).multiplyScalar(q);const k=BASE[role];if(k===3)return t.lerp(new T.Color(0x93a6ad),.72).multiplyScalar(.8);if(k===2)return t.set(0x6fa9c4).multiplyScalar(q);if(k===1)return t.multiplyScalar(.6*q);if(k===4)return t.multiplyScalar(q).lerp(new T.Color(0xffffff),.1);return t.multiplyScalar(q)};
+  let low=1e9;for(let i=0;i<n;i++)low=Math.min(low,s[i*7+4]);low+=.05;const outs=[],ins=[];for(let i=0;i<n;i++)(BASE[s[i*7+6]]===1&&s[i*7+4]>low?ins:outs).push(i);
   const fill=(m,a,b,list)=>{for(let k=a;k<b;k++){const i=list[k]*7;m.setMatrixAt(k-a,lay(s[i],s[i+1],s[i+2],s[i+3],s[i+4],s[i+5]));m.setColorAt(k-a,tint(s[i+6],s[i+4],s[i+5]))}m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true};
   shell=new T.InstancedMesh(bar(),mat,Math.max(outs.length,1));fill(shell,0,outs.length,outs);shell.userData={list:Uint32Array.from(outs)};
   core=new T.InstancedMesh(bar(),mat,Math.max(1,Math.min(ins.length,DEEP)));core.userData={list:Uint32Array.from(ins),a:-1,b:-1,fill};
   shell.castShadow=outs.length<120000;for(const m of[shell,core]){m.receiveShadow=true;m.frustumCulled=false;bed.add(m)}
   tip=new T.InstancedMesh(bar(),mat,1);tip.receiveShadow=true;tip.frustumCulled=false;bed.add(tip);tip.userData={tint};
   let a=1e9,b=-1e9,cc=1e9,d=-1e9,h=0;for(let i=0;i<n;i++){const k=i*7;if(s[k+6]===3)continue;a=Math.min(a,s[k+2]);b=Math.max(b,s[k+2]);cc=Math.min(cc,s[k+3]);d=Math.max(d,s[k+3]);h=Math.max(h,s[k+4])}
-  line.box=n&&b>a?{x:(a+b)/2,y:(cc+d)/2,r:Math.max(b-a,d-cc,h,15)}:{x:0,y:0,r:60};last='';line.drawn={outside:outs.length,inside:ins.length,pieces:line.seg.length/7}}
+  line.tall=h;line.box=n&&b>a?{x:(a+b)/2,y:(cc+d)/2,r:Math.max(b-a,d-cc,h,15)}:{x:0,y:0,r:60};last='';line.drawn={outside:outs.length,inside:ins.length,pieces:line.seg.length/7}}
 // How many strokes on a list are finished, given how many pieces of the file are.
 function upto(list,done){let lo=0,hi=list.length;while(lo<hi){const m=(lo+hi)>>1;ln.to[list[m]]<=done?lo=m+1:hi=m}return lo}
 function lay(x0,y0,x1,y1,z,h){const l=Math.hypot(x1-x0,y1-y0)||.001,c=(x1-x0)/l,s=(y1-y0)/l,w=.44;return m4.set(c*(l+w*.3),-s*w,0,x0-c*w*.15,s*(l+w*.3),c*w,0,y0-s*w*.15,0,0,h,z,0,0,0,1)}
@@ -159,6 +165,18 @@ export function look(how){K=K||kit();const b=tl?.box||{x:0,y:0,r:60},near=how!==
   else if(how==='follow'){const p=pose||{x:0,y:0};aim={x:p.x,y:p.y};K.view([p.x,p.y,N-3],[p.x+34,p.y-62,N+46])}
   else if(how==='whole')home(0,-20);else K.draw()}
 
+// Shows everything laid down before piece n.
+function grown(n){shell.count=upto(shell.userData.list,n);
+    const u=core.userData,e=upto(u.list,n);if(e<u.b||e>u.b||u.a<0){const cap=core.instanceMatrix.count;let a=Math.max(0,e-cap);if(u.a>=0&&e>=u.a&&e-u.a<=cap){}else{const back=Math.max(0,e-Math.floor(cap*.6));u.a=cap>=u.list.length?0:back;u.fill(core,u.a,Math.min(u.list.length,u.a+cap),u.list)}u.b=e}core.count=Math.max(0,e-u.a);}
+// The sliced part on the plate, up to a layer, for looking it over from any side.
+export function preview(line,o){byType=!!o.byType;K.glow(.72);load(line,o);byType=false;if(o.frame){const b=line.box,h=line.tall||20,d=Math.max(60,Math.max(b.r,h)*3);K.fly([b.x,b.y,h/2],[b.x+d*.42,b.y-d*.78,h/2+d*.55],lifted=[0,-52])}}
+export function upTo(n){if(!tl)return;grown(tl.first[Math.min(n,tl.first.length-1)]??1e12);tip.visible=false;K.draw()}
+// Flips the view between the top and the underside of whatever is on the plate.
+export function flip(){const[t,c]=K.from();K.fly(t,[c[0],c[1],2*t[2]-c[2]-(under?-6:6)],tl?lifted:[0,0])}
+let lifted=[0,0];
+export const isUnder=()=>under;let told=null;export const onFlip=f=>told=f;
+function side(z){const u=mode==='plate'&&z<-1;if(u===under)return;under=u;for(const o of bed.children)if(o!==shell&&o!==core&&o!==tip)o.visible=!u;mats.visible=!u;below.visible=u;grid0.visible=u;told?.(u)}
+
 let roll=0,pose=null,when=0;
 export function place(t,s={}){
   if(!rig)return;let x=0,y=60,z=s.active===false?PARK:pose?.z??0,p=null;const now=performance.now(),dt=Math.min(.1,(now-when)/1000);when=now;
@@ -166,8 +184,7 @@ export function place(t,s={}){
   x=Math.max(-118,Math.min(118,x));y=Math.max(-118,Math.min(118,y));const was=pose;pose={x,y,z};
   beam.position.y=y+38;head.position.x=x;bed.position.z=N-z;
   if(was)wheels.forEach((w,i)=>w.rotation.z+=((i<2?1:-1)*(x-was.x)+(y-was.y))/9);
-  if(shell){const n=p?p.done:0;shell.count=upto(shell.userData.list,n);
-    const u=core.userData,e=upto(u.list,n);if(e<u.b||e>u.b||u.a<0){const cap=core.instanceMatrix.count;let a=Math.max(0,e-cap);if(u.a>=0&&e>=u.a&&e-u.a<=cap){}else{const back=Math.max(0,e-Math.floor(cap*.6));u.a=cap>=u.list.length?0:back;u.fill(core,u.a,Math.min(u.list.length,u.a+cap),u.list)}u.b=e}core.count=Math.max(0,e-u.a);
+  if(shell){const n=p?p.done:0;grown(n);
     tip.visible=!!(p&&p.printing&&p.u>0);if(tip.visible){let lo=0,hi=ln.from.length-1;while(lo<hi){const m=(lo+hi+1)>>1;ln.from[m]<=n?lo=m:hi=m-1}const q=lo*7,sg=ln.seg;if(sg[q]===undefined)tip.visible=false;else{tip.setMatrixAt(0,lay(sg[q],sg[q+1],p.x,p.y,sg[q+4],sg[q+5]));tip.setColorAt(0,tip.userData.tint(sg[q+6],sg[q+4],sg[q+5]));tip.instanceMatrix.needsUpdate=true;tip.instanceColor.needsUpdate=true}}}
   const hot=Math.max(0,Math.min(1,((s.nozzle??(s.active===false?20:220))-60)/180));glow.emissiveIntensity=hot*.16;
   strip.material.emissiveIntensity=s.light?2.2:0;lamp.intensity=s.light?160:0;if(!s.still||hot>.5)for(const f of fans)f.rotation.y+=dt*(s.still?5:16);led.material.emissive.set(s.still?0xf2b91d:0x5fe08a);
