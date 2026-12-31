@@ -1,9 +1,9 @@
 {
- "version": "2.4.4",
+ "version": "2.4.5",
  "file": "Print Bench.exe",
- "sha256": "1bdf2747b9fcb203541e7c799e7d8a31af5399e3374b246bf7058dc5b6e8f859",
+ "sha256": "1407c961b1d9fd699a518e6ff573b7c84fbf9118f13f6a5ed682e5b19807e660",
  "size": 11035648,
  "notes": [
-  "The preheat shutoff now survives updates, crashes and restarts, so there is no need to press Cool down before updating"
+  "The printer has a single frame, and the moving arm rides on rails on top of it"
  ]
 }
