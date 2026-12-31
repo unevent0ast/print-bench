@@ -1,9 +1,11 @@
 {
- "version": "2.3.3",
+ "version": "2.4.0",
  "file": "Print Bench.exe",
- "sha256": "01f4108364c2ef39f69acba8a792d2371a05fe8c539d1212b2efa6a091d8bdc4",
- "size": 10983936,
+ "sha256": "930374230014087f380bde68edafc49d7d591afc83ffc40f6e20004b522d0240",
+ "size": 11026432,
  "notes": [
-  "A sharp taskbar icon, drawn for the exact size your screen uses"
+  "Your new wordmark: in the top bar, on the front of the printer, and as the print it makes while idle",
+  "The idle print is redone: flat on the plate, outlines and fill like a real slice, with a close look when it finishes",
+  "Removed a stray rail that ran through the print head"
  ]
 }

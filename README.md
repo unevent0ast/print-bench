@@ -1,3 +1,5 @@
+<img src="source/web/wordmark.svg" alt="workbench" width="420">
+
 # workbench
 
 A Windows app for designing, slicing, printing and tracking parts on a Flashforge Adventurer 5M, using your own OrcaSlicer profiles.

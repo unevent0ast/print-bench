@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-const version = "2.3.3"
+const version = "2.4.0"
 
 //go:embed web
 var webFS embed.FS
@@ -964,7 +964,7 @@ func main() {
 	a.routes(mux)
 	a.updateRoutes(mux, tok, host)
 	// Some PCs have the wrong type registered for these, which would leave the window blank.
-	for e, t := range map[string]string{".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".wasm": "application/wasm", ".json": "application/json", ".html": "text/html; charset=utf-8"} {
+	for e, t := range map[string]string{".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".wasm": "application/wasm", ".json": "application/json", ".svg": "image/svg+xml", ".html": "text/html; charset=utf-8"} {
 		mime.AddExtensionType(e, t)
 	}
 	sub, _ := fs.Sub(webFS, "web")

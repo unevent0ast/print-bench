@@ -31,7 +31,7 @@ function join(p){const sets=new Map();for(const o of p.children)if(o.isMesh&&!o.
 function build(){
   rig=new T.Group();ghost=[];hide=[];fans=[];wheels=[];
   const M=(c,o={})=>new T.MeshStandardMaterial({color:c,roughness:.55,metalness:0,...o}),see=(c,o)=>{const m=M(c,o);ghost.push(m);return m};
-  const rough=grain(128,120,255,[3,3]),alu=M(0xb9c2c6,{metalness:.92,roughness:.36}),frame=M(0xa7b3b8,{metalness:.8,roughness:.4}),chrome=M(0xe3e9eb,{metalness:1,roughness:.14}),dark=M(0x1d2427,{roughness:.62,roughnessMap:rough}),shellM=M(0x3a4442,{roughness:.48}),yellow=M(0xf2b91d,{roughness:.38}),rubber=M(0x101416,{roughness:.95}),brass=M(0xd2a24a,{metalness:.95,roughness:.28}),bolt=M(0x8d979b,{metalness:.95,roughness:.3});
+  const rough=grain(128,120,255,[3,3]),alu=M(0xb9c2c6,{metalness:.92,roughness:.36}),frame=M(0xa7b3b8,{metalness:.8,roughness:.4}),chrome=M(0xe3e9eb,{metalness:1,roughness:.14}),dark=M(0x1d2427,{roughness:.62,roughnessMap:rough}),shellM=M(0x3a4442,{roughness:.48}),yellow=M(0xffc526,{roughness:.38}),rubber=M(0x101416,{roughness:.95}),brass=M(0xd2a24a,{metalness:.95,roughness:.28}),bolt=M(0x8d979b,{metalness:.95,roughness:.3});
   const put=(g,m,x=0,y=0,z=0,p=rig,rx=0,ry=0,rz=0)=>{const o=new T.Mesh(g,m);o.position.set(x,y,z);o.rotation.set(rx,ry,rz);o.castShadow=o.receiveShadow=true;p.add(o);return o};
   const slab=(w,d,h,r,m,x,y,z,p,b=1.2)=>put(solid(round(w,d,r),h,b),m,x,y,z,p);
   const rod=(r,l,ax,m,x,y,z,p,n=28)=>put(new T.CylinderGeometry(r,r,l,n),m,x,y,z,p,ax==='z'?Math.PI/2:0,0,ax==='x'?Math.PI/2:0);
@@ -41,15 +41,16 @@ function build(){
   slab(392,392,52,26,shellM,0,0,-38,rig,3);slab(396,396,3,27,yellow,0,0,-9.5,rig,.6);slab(388,388,6,25,dark,0,0,-5,rig,1.5);
   for(const a of[-1,1])for(const b of[-1,1]){rod(17,12,'z',rubber,a*158,b*158,-69);rod(11,3,'z',alu,a*158,b*158,-63)}
   for(let k=0;k<11;k++)slab(2.4,4,22,1,rubber,196.4,60+k*9,-40,rig,.4);
-  const pc=document.createElement('canvas');pc.width=1024;pc.height=120;plate=new T.CanvasTexture(pc);plate.colorSpace=T.SRGBColorSpace;plate.anisotropy=8;put(new T.PlaneGeometry(196,23),new T.MeshBasicMaterial({map:plate,transparent:true}),-52,-196.3,-40,rig,Math.PI/2).castShadow=false;
+  const pc=document.createElement('canvas');pc.width=1024;pc.height=120;plate=new T.CanvasTexture(pc);plate.colorSpace=T.SRGBColorSpace;plate.anisotropy=8;put(new T.PlaneGeometry(120,14),new T.MeshBasicMaterial({map:plate,transparent:true}),-98,-196.3,-54.5,rig,Math.PI/2).castShadow=false;
 
   // Frame
   const up=solid(slotted(26),318,.3,4),across=solid(slotted(26),346,.3,4);
   for(const a of[-1,1])for(const b of[-1,1]){put(up,frame,a*180,b*180,157);const c=slab(38,38,34,8,dark,a*180,b*180,326,rig,2);if(b<0)hide.push(c);slab(38,38,12,8,dark,a*180,b*180,4,rig,1.5);screw(a*180,b*193.6,10,'y');screw(a*180,b*180,343.4,'z',rig,4.5);const s=screw(a*199.6,b*180,326,'x');if(b<0)hide.push(s)}
-  for(const s of[-1,1]){const f=put(across,frame,0,s*180,326,rig,0,Math.PI/2);if(s<0)hide.push(f);put(across,frame,s*180,0,326,rig,Math.PI/2)}
+  put(across,frame,0,180,326,rig,0,Math.PI/2); // open at the front, so nothing crosses in front of the plate
+  for(const s of[-1,1]){put(across,frame,s*180,0,326,rig,Math.PI/2)}
   // back panel
   {const s=round(330,300,8);for(let r=0;r<5;r++)for(let k=0;k<9;k++)s.holes.push(hole(4.2,-96+k*24+(r%2)*12,-62-r*19));put(solid(s,3,.6,8),M(0x465258,{metalness:.4,roughness:.55}),0,186,158,rig,Math.PI/2)}
-  strip=slab(286,9,5,2,new T.MeshStandardMaterial({color:0xdde6e8,emissive:0xf4fbff,emissiveIntensity:0,roughness:.4}),0,-172,311,rig,.8);hide.push(strip);
+  strip=slab(286,9,5,2,new T.MeshStandardMaterial({color:0xdde6e8,emissive:0xf4fbff,emissiveIntensity:0,roughness:.4}),0,163,322,rig,.8);
 
   // Rails, belts and motors
   const rail=(l,p,x,y,z,m)=>{const s=new T.Shape([[-5,-5],[5,-5],[5,-1],[3.6,.6],[3.6,2.2],[5,3.8],[5,5],[-5,5],[-5,3.8],[-3.6,2.2],[-3.6,.6],[-5,-1]].map(q=>new T.Vector2(...q))),o=put(solid(s,l,.2,3),m,x,y,z,p);return o};
@@ -62,11 +63,11 @@ function build(){
 
   // The bar that carries the print head
   beam=new T.Group();rig.add(beam);const bar=see(0xa7b3b8,{metalness:.8,roughness:.38}),railM=see(0xe3e9eb,{metalness:1,roughness:.16}),blk=see(0x2a3338,{roughness:.5});
-  put(solid(slotted(20),300,.3,3),bar,0,6,288,beam,0,Math.PI/2);rail(292,beam,0,-9,288,railM).rotation.set(Math.PI/2,Math.PI/2,0,'YXZ');
+  put(solid(slotted(20),300,.3,3),bar,0,6,288,beam,0,Math.PI/2);rail(292,beam,0,-9,288,railM).quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3(0,0,1),new T.Vector3(0,-1,0),new T.Vector3(1,0,0)));
   for(const s of[-1,1]){slab(34,58,12,4,blk,s*158,0,279,beam,1.2);slab(30,44,10,3,alu,s*160,0,288,beam,1);for(const y of[-14,14])screw(s*158,y,272.6,'z',beam,2.6)}
 
   // Print head
-  head=new T.Group();beam.add(head);const hs=see(0x2f3a40,{roughness:.42}),hy=see(0xf2b91d,{roughness:.34}),hd=see(0x14191c,{roughness:.7}),hf=see(0xb9c2c6,{metalness:.9,roughness:.3}),hc=see(0xe3e9eb,{metalness:1,roughness:.15});
+  head=new T.Group();beam.add(head);const hs=see(0x2f3a40,{roughness:.42}),hy=see(0xffc526,{roughness:.34}),hd=see(0x14191c,{roughness:.7}),hf=see(0xb9c2c6,{metalness:.9,roughness:.3}),hc=see(0xe3e9eb,{metalness:1,roughness:.15});
   slab(30,16,26,3,hf,0,-14,288,head,1);slab(56,44,58,9,hs,0,-38,N+58,head,3);slab(58.6,30,5,8,hy,0,-41,N+84,head,1.2);
   {const f=round(46,46,7);f.holes.push(hole(19,0,0));put(solid(f,5,1,24),hy,0,-61,N+58,head,Math.PI/2)}
   const ring=new T.Mesh(new T.TorusGeometry(19.5,1.1,10,48),hd);ring.rotation.x=Math.PI/2;ring.position.set(0,-63.6,N+58);head.add(ring);
@@ -120,6 +121,9 @@ function build(){
   mats=new T.Group();rig.add(mats);const grid=paint(1024,1024,(c,w)=>{c.fillStyle='#164f45';c.fillRect(0,0,w,w);for(let k=0;k<=10;k++){const v=k*w/10,big=k%5===0;c.fillStyle=big?'rgba(226,240,196,.36)':'rgba(226,240,196,.13)';const t=big?3:2;c.fillRect(v-t/2,0,t,w);c.fillRect(0,v-t/2,w,t)}},{repeat:[50,50]});
   const mt=new T.Mesh(new T.PlaneGeometry(5000,5000),M(0xffffff,{map:grid,roughness:.86,bumpMap:grain(128,90,255,[400,400]),bumpScale:.4}));mt.position.z=-75.2;mt.receiveShadow=true;mats.add(mt);
   const rule=paint(2048,150,(c,w,h)=>{c.clearRect(0,0,w,h);c.fillStyle='#e8e79c';c.fillRect(24,8,w-48,4);c.font='600 44px Bahnschrift,"Segoe UI",sans-serif';c.textAlign='center';for(let k=0;k<=500;k+=5){const x=24+k*(w-48)/500,l=k%50===0?52:k%10===0?36:20;c.fillRect(x-1.5,8,3,l);if(k%50===0)c.fillText(k/10,Math.max(40,Math.min(w-40,x)),104)}});
+  // The wordmark, on the front of the printer
+  {const t=new T.CanvasTexture(document.createElement('canvas'));t.image.width=1904;t.image.height=362;t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;const B=new T.Mesh(new T.PlaneGeometry(134,25.5),new T.MeshBasicMaterial({map:t,transparent:true,toneMapped:false}));
+    B.position.set(-91,-196.3,-31);B.rotation.x=Math.PI/2;rig.add(B);const im=new Image();im.onload=()=>{t.image.getContext('2d').drawImage(im,0,0,1904,362);t.needsUpdate=true;K.draw()};im.src='wordmark.svg'}
   const pool=paint(512,512,(c,w)=>{const g=c.createRadialGradient(w/2,w/2,w*.1,w/2,w/2,w/2);g.addColorStop(0,'rgba(14,58,52,0)');g.addColorStop(.45,'rgba(14,58,52,.28)');g.addColorStop(1,'rgba(14,58,52,1)');c.fillStyle=g;c.fillRect(0,0,w,w)});
   for(const[g,m,y,z]of[[new T.PlaneGeometry(500,36.6),rule,-318,-74.9],[new T.RingGeometry(0,2600,64),null,0,-74.6]]){const o=new T.Mesh(g,new T.MeshBasicMaterial({map:m||pool,transparent:true,depthWrite:false,toneMapped:false}));o.position.set(0,y,z);o.renderOrder=m?-2:-1;mats.add(o)}
   key=new T.DirectionalLight(0xfff6ea,2.7);key.position.set(-260,-420,620);key.target.position.set(0,0,120);key.castShadow=true;key.shadow.mapSize.set(2048,2048);Object.assign(key.shadow.camera,{left:-380,right:380,top:380,bottom:-380,near:200,far:1300});key.shadow.radius=5;key.shadow.bias=-.0006;key.shadow.normalBias=.6;rig.add(key,key.target);
@@ -142,7 +146,10 @@ export function stand(m){
   mats.position.z=plate_?-14:0;for(const o of rig.children)if(!o.isLight&&o!==bed&&o!==mats&&o!==key.target&&o!==grid0&&o!==below.target)o.visible=!plate_;if(!plate_)look('stay');else K.draw()}
 export const framePlate=()=>K.fly([0,0,0],[190,-370,250]);
 const PARK=78; // how far the plate waits below the nozzle
-export function home(dx,dy=0,how='whole'){if(how!=='whole')return look(how);look('stay');const k=Math.max(1,1.28/K.aspect());K.fly([-34,0,98],[-34+505*k,-880*k,98+215*k],[dx,dy])}
+export function home(dx,dy=0,how='whole'){if(how!=='whole')return look(how);look('stay');const k=Math.max(1,1.28/K.aspect());K.fly([-30,0,104],[-30+272*k,-912*k,104+512*k],[dx,dy]);homeAt=K.from()[1].length?[-30+272*k,-912*k,104+512*k]:null}
+// Moves in on the finished wordmark, unless someone has turned the view themselves, and back out again.
+let homeAt=null;const near_=(a,b)=>a&&b&&Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])<4;
+export function admire(dx){if(!near_(K.from()[1],homeAt))return false;const k=Math.max(1,1.28/K.aspect());K.fly([2,-6,186],[2+118*k,-6-396*k,186+400*k],[dx,0]);return true}
 // The spool, and anything printed from it, take the color of the spool that's loaded. Black is lifted a little so it has a shape.
 const hue=c=>{const k=new T.Color(c||'#f2c230'),h={};k.getHSL(h);if(h.l<.22)k.setHSL(h.h,h.s*.6,.24);if(h.l>.9)k.setHSL(h.h,h.s,.86);return k};
 // Filament wound on the reel: every turn is its own rounded ridge, across the top and up both sides.
@@ -181,7 +188,7 @@ export function load(line,o={}){
   let low=1e9;for(let i=0;i<n;i++)low=Math.min(low,s[i*7+4]);low+=.05;const outs=[],ins=[];for(let i=0;i<n;i++)(BASE[s[i*7+6]]===1&&s[i*7+4]>low?ins:outs).push(i);
   const fill=(m,a,b,list)=>{for(let k=a;k<b;k++){const i=list[k]*7;m.setMatrixAt(k-a,lay(s[i],s[i+1],s[i+2],s[i+3],s[i+4],s[i+5]));m.setColorAt(k-a,tint(s[i+6],s[i+4],s[i+5]))}m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true};
   shell=new T.InstancedMesh(bar(),mat,Math.max(outs.length,1));fill(shell,0,outs.length,outs);shell.userData={list:Uint32Array.from(outs)};
-  core=new T.InstancedMesh(bar(),mat,Math.max(1,Math.min(ins.length,DEEP)));core.userData={list:Uint32Array.from(ins),a:-1,b:-1,fill};
+  core=new T.InstancedMesh(bar(),mat,Math.max(1,Math.min(ins.length,line.deep||DEEP)));core.userData={list:Uint32Array.from(ins),a:-1,b:-1,fill};
   shell.castShadow=outs.length<120000;for(const m of[shell,core]){m.receiveShadow=true;m.frustumCulled=false;bed.add(m)}
   tip=new T.InstancedMesh(bar(),mat,1);tip.receiveShadow=true;tip.frustumCulled=false;bed.add(tip);tip.userData={tint};
   let a=1e9,b=-1e9,cc=1e9,d=-1e9,h=0;for(let i=0;i<n;i++){const k=i*7;if(s[k+6]===3)continue;a=Math.min(a,s[k+2]);b=Math.max(b,s[k+2]);cc=Math.min(cc,s[k+3]);d=Math.max(d,s[k+3]);h=Math.max(h,s[k+4])}
@@ -220,12 +227,12 @@ export function place(t,s={}){
   if(shell){const n=p?p.done:0;grown(n);
     tip.visible=!!(p&&p.printing&&p.u>0);if(tip.visible){let lo=0,hi=ln.from.length-1;while(lo<hi){const m=(lo+hi+1)>>1;ln.from[m]<=n?lo=m:hi=m-1}const q=lo*7,sg=ln.seg;if(sg[q]===undefined)tip.visible=false;else{tip.setMatrixAt(0,lay(sg[q],sg[q+1],p.x,p.y,sg[q+4],sg[q+5]));tip.setColorAt(0,tip.userData.tint(sg[q+6],sg[q+4],sg[q+5]));tip.instanceMatrix.needsUpdate=true;tip.instanceColor.needsUpdate=true}}}
   const hot=Math.max(0,Math.min(1,((s.nozzle??(s.active===false?20:220))-60)/180));glow.emissiveIntensity=hot*.16;
-  strip.material.emissiveIntensity=s.light?2.2:0;lamp.intensity=s.light?160:0;if(!s.still||hot>.5)for(const f of fans)f.rotation.y+=dt*(s.still?5:16);led.material.emissive.set(s.still?0xf2b91d:0x5fe08a);
+  strip.material.emissiveIntensity=s.light?2.2:0;lamp.intensity=s.light?160:0;if(!s.still||hot>.5)for(const f of fans)f.rotation.y+=dt*(s.still?5:16);led.material.emissive.set(s.still?0xffc526:0x5fe08a);
   if(p?.printing&&!s.still)roll-=dt*.24;spool.rotation.x=roll;const fill=Math.max(.05,Math.min(1,s.spool??.7)),r=32+58*fill;wind(r);
   if(cable.visible){const hx=x,hy=y+4,u=cable.userData,V=(a,b,c)=>new T.Vector3(a,b,c);u.strand.scale.y=MOUTH-190;u.strand.position.set(-238,46-r,(MOUTH+190)/2);u.collar.position.set(-238,46-r,MOUTH+2);u.feed.geometry.dispose();u.feed.geometry=new T.TubeGeometry(new T.CubicBezierCurve3(V(-238,46-r,MOUTH),V(-238,46-r,MOUTH+150),V(hx-40,hy,520),V(hx,hy-4,N+86)),40,1.9,8);u.loom.geometry.dispose();u.loom.geometry=new T.TubeGeometry(new T.CubicBezierCurve3(V(60,186,300),V(60,200,430),V(hx+30,hy+40,440),V(hx+12,hy+8,N+84)),36,4,8)}
   const idle=s.share==null,pct=Math.round((s.share||0)*100),txt=[s.title,s.line,pct,s.nozzleText,s.still,idle].join('|');if(txt!==last){last=txt;const c=sctx,f='Bahnschrift,"Segoe UI",sans-serif';c.fillStyle='#0a201d';c.fillRect(0,0,768,400);screen.needsUpdate=true;c.textBaseline='middle';
     if(idle){c.textAlign='left';c.fillStyle='#eef4f2';let z=108;do{c.font=`600 ${z}px ${f}`;z-=6}while(c.measureText(s.title||'').width>660&&z>40);c.fillText(s.title||'',54,124);c.fillStyle='#a2b9b0';z=44;do{c.font=`${z}px ${f}`;z-=2}while(c.measureText(s.line||'').width>656&&z>24);c.fillText(s.line||'',56,212);c.fillStyle='#f2c230';c.fillRect(56,262,656,4);c.fillStyle='#ffb27a';c.font='600 52px '+f;c.fillText(s.nozzleText||'',56,324)}else{
-    c.lineCap='round';c.lineWidth=30;c.strokeStyle='#22363e';c.beginPath();c.arc(186,200,120,0,TAU);c.stroke();if(pct>0){c.strokeStyle='#f2b91d';c.beginPath();c.arc(186,200,120,-Math.PI/2,-Math.PI/2+TAU*Math.min(1,s.share));c.stroke()}
+    c.lineCap='round';c.lineWidth=30;c.strokeStyle='#22363e';c.beginPath();c.arc(186,200,120,0,TAU);c.stroke();if(pct>0){c.strokeStyle='#ffc526';c.beginPath();c.arc(186,200,120,-Math.PI/2,-Math.PI/2+TAU*Math.min(1,s.share));c.stroke()}
     c.fillStyle='#eef4f2';c.textAlign='center';c.textBaseline='middle';c.font='600 76px '+f;c.fillText(pct+'%',186,206);c.textAlign='left';c.font='600 50px '+f;c.fillText((s.title||'').slice(0,17),358,118);c.fillStyle='#a3b8be';c.font='38px '+f;c.fillText((s.line||'').slice(0,22),358,184);c.fillStyle='#22363e';c.fillRect(358,232,372,3);c.fillStyle='#ff9a5c';c.font='600 40px '+f;c.fillText(s.nozzleText||'',358,288)}}
   if(aim){const f=s.still?1:.1,dx=(x-aim.x)*f,dy=(y-aim.y)*f;aim.x+=dx;aim.y+=dy;K.shift(dx,dy)}
   K.draw()}
