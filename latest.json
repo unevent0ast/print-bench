@@ -1,11 +1,9 @@
 {
- "version": "2.4.0",
+ "version": "2.4.1",
  "file": "Print Bench.exe",
- "sha256": "930374230014087f380bde68edafc49d7d591afc83ffc40f6e20004b522d0240",
- "size": 11026432,
+ "sha256": "2d76c9ad08b640910c625108270551f1386d47404e35eb7d510a106cddbe5ad5",
+ "size": 11026944,
  "notes": [
-  "Your new wordmark: in the top bar, on the front of the printer, and as the print it makes while idle",
-  "The idle print is redone: flat on the plate, outlines and fill like a real slice, with a close look when it finishes",
-  "Removed a stray rail that ran through the print head"
+  "The loaded spool is shown as a small spool in its own color, not a dot that looks like a status light"
  ]
 }
