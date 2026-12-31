@@ -39,25 +39,25 @@ function build(){
   const screw=(x,y,z,ax,p=rig,r=3.2)=>{const g=solid(Object.assign(disc(r),{holes:[(()=>{const h=new T.Path();for(let k=0;k<6;k++){const a=k*TAU/6;h[k?'lineTo':'moveTo'](Math.cos(-a)*r*.55,Math.sin(-a)*r*.55)}h.closePath();return h})()]}),2.6,.35,16);const o=put(g,bolt,x,y,z,p);if(ax==='y')o.rotation.x=Math.PI/2;if(ax==='x')o.rotation.y=Math.PI/2;return o};
 
   // Base
-  slab(392,392,52,26,shellM,0,0,-38,rig,3);slab(396,396,3,27,yellow,0,0,-9.5,rig,.6);slab(388,388,6,25,dark,0,0,-5,rig,1.5);
-  for(const a of[-1,1])for(const b of[-1,1]){rod(17,12,'z',rubber,a*158,b*158,-69);rod(11,3,'z',alu,a*158,b*158,-63)}
-  for(let k=0;k<11;k++)slab(2.4,4,22,1,rubber,196.4,60+k*9,-40,rig,.4);
-  const pc=document.createElement('canvas');pc.width=1024;pc.height=120;plate=new T.CanvasTexture(pc);plate.colorSpace=T.SRGBColorSpace;plate.anisotropy=8;put(new T.PlaneGeometry(120,14),new T.MeshBasicMaterial({map:plate,transparent:true}),-98,-196.3,-54.5,rig,Math.PI/2).castShadow=false;
+  slab(440,440,52,30,shellM,0,0,-38,rig,3);slab(444,444,3,31,yellow,0,0,-9.5,rig,.6);slab(436,436,6,29,dark,0,0,-5,rig,1.5);
+  for(const a of[-1,1])for(const b of[-1,1]){rod(17,12,'z',rubber,a*180,b*180,-69);rod(11,3,'z',alu,a*180,b*180,-63)}
+  for(let k=0;k<11;k++)slab(2.4,4,22,1,rubber,220.4,60+k*9,-40,rig,.4);
+  const pc=document.createElement('canvas');pc.width=1024;pc.height=120;plate=new T.CanvasTexture(pc);plate.colorSpace=T.SRGBColorSpace;plate.anisotropy=8;put(new T.PlaneGeometry(120,14),new T.MeshBasicMaterial({map:plate,transparent:true}),-122,-220.3,-54.5,rig,Math.PI/2).castShadow=false;
 
   // Frame
   const up=solid(slotted(26),TOP-8,.3,4),across=solid(slotted(26),346,.3,4);
   for(const a of[-1,1])for(const b of[-1,1]){put(up,frame,a*180,b*180,(TOP-12)/2);const c=slab(38,38,34,8,dark,a*180,b*180,TOP,rig,2);if(b<0)hide.push(c);slab(38,38,12,8,dark,a*180,b*180,4,rig,1.5);screw(a*180,b*193.6,10,'y');screw(a*180,b*180,TOP+17.4,'z',rig,4.5);const s=screw(a*199.6,b*180,TOP,'x');if(b<0)hide.push(s)}
-  put(across,frame,0,180,326,rig,0,Math.PI/2);for(const q of[-1,1]){const f=put(across,frame,0,q*180,TOP,rig,0,Math.PI/2);if(q<0)hide.push(f);put(across,frame,q*180,0,TOP,rig,Math.PI/2)} // the closed top keeps the posts square
-  for(const s of[-1,1]){put(across,frame,s*180,0,326,rig,Math.PI/2)}
+  for(const q of[-1,1]){const f=put(across,frame,0,q*180,TOP,rig,0,Math.PI/2);if(q<0)hide.push(f)} // the closed top keeps the posts square
+  for(const s of[-1,1]){put(across,frame,s*180,0,TOP,rig,Math.PI/2)}
   // back panel
-  {const s=round(330,300,8);for(let r=0;r<5;r++)for(let k=0;k<9;k++)s.holes.push(hole(4.2,-96+k*24+(r%2)*12,-62-r*19));put(solid(s,3,.6,8),M(0x465258,{metalness:.4,roughness:.55}),0,186,158,rig,Math.PI/2)}
-  strip=slab(286,9,5,2,new T.MeshStandardMaterial({color:0xdde6e8,emissive:0xf4fbff,emissiveIntensity:0,roughness:.4}),0,163,322,rig,.8);
+  {const s=round(334,TOP-17,6);for(let r=0;r<5;r++)for(let k=0;k<9;k++)s.holes.push(hole(4.2,-96+k*24+(r%2)*12,-TOP/2+118-r*19));put(solid(s,3,.6,8),M(0x465258,{metalness:.4,roughness:.55}),0,186,(TOP-13)/2,rig,Math.PI/2)}
+  strip=slab(286,9,5,2,new T.MeshStandardMaterial({color:0xdde6e8,emissive:0xf4fbff,emissiveIntensity:0,roughness:.4}),0,163,TOP-15.5,rig,.8);
 
   // Rails, belts and motors
   const rail=(l,p,x,y,z,m)=>{const s=new T.Shape([[-5,-5],[5,-5],[5,-1],[3.6,.6],[3.6,2.2],[5,3.8],[5,5],[-5,5],[-5,3.8],[-3.6,2.2],[-3.6,.6],[-5,-1]].map(q=>new T.Vector2(...q))),o=put(solid(s,l,.2,3),m,x,y,z,p);return o};
   const beltPic=document.createElement('canvas');{beltPic.width=2048;beltPic.height=16;const c=beltPic.getContext('2d');c.fillStyle='#14191b';c.fillRect(0,0,2048,16);c.fillStyle='#343d41';for(let k=0;k<2048;k+=13.2)c.fillRect(k,0,6.6,16);c.fillStyle='#c9d3d0';for(let k=0;k<4;k++){c.fillRect(k*512+40,5,96,6);c.fillRect(k*512+150,5,22,6)}}
   belts=[];const beltM=()=>{const t=new T.CanvasTexture(beltPic);t.colorSpace=T.SRGBColorSpace;t.wrapS=T.RepeatWrapping;t.anisotropy=8;return new T.MeshStandardMaterial({map:t,roughness:.85,side:T.DoubleSide})};
-  for(const s of[-1,1]){slab(16,344,10,2,alu,s*160,0,300);rail(338,rig,s*160,0,290,chrome).rotation.x=Math.PI/2;
+  for(const s of[-1,1]){slab(16,344,10,2,alu,s*160,0,300);for(const e of[-1,1]){const b=slab(20,30,26,4,dark,s*160,e*180,300,rig,1.5);if(e<0)hide.push(b);for(const z of[293,307])screw(s*(149.4),e*180,z,'x',rig,2.8)}rail(338,rig,s*160,0,290,chrome).rotation.x=Math.PI/2;
     // One loop on each side: two straight runs, and a half turn around each pulley
     const pair=[-1,1].map(q=>{const m=beltM(),b=put(new T.BoxGeometry(BELT,1.4,6),m,s*143+q*8.6,-4,300,rig,0,0,Math.PI/2);b.castShadow=false;return m.map});belts.push(pair);
     for(const e of[-1,1]){const g=new T.CylinderGeometry(8.6,8.6,6,20,1,true,0,Math.PI),u=g.attributes.uv;for(let k=0;k<u.count;k++)u.setX(k,u.getX(k)*27/BELT);const m=beltM(),h=put(g,m,s*143,e<0?-158:150,300,rig,Math.PI/2,e<0?-Math.PI/2:Math.PI/2);h.rotation.set(Math.PI/2,e<0?-Math.PI/2:Math.PI/2,0);h.castShadow=false;pair.push(m.map)}
@@ -97,8 +97,8 @@ function build(){
 
   // Spool: a reel with real windings, hanging from the top frame on a bracket
   const S=new T.Vector3(-238,46,196);
-  {const p=new T.Shape();p.moveTo(-11,130);p.lineTo(11,130);p.lineTo(8,14);p.absarc(0,0,15,.9,Math.PI-.9,true);p.lineTo(-11,130);const arm=solid(p,7,1,20);arm.rotateY(Math.PI/2);const m=arm;m.rotateX(Math.PI/2);put(m,shellM,-197,46,196);
-    slab(9,64,30,5,shellM,-197,46,322,rig,1.6);for(const y of[24,68])screw(-203,y,322,'x',rig,4)}
+  {const p=new T.Shape();p.moveTo(-11,196);p.lineTo(11,196);p.lineTo(8,14);p.absarc(0,0,15,.9,Math.PI-.9,true);p.lineTo(-11,196);const arm=solid(p,7,1,20);arm.rotateY(Math.PI/2);const m=arm;m.rotateX(Math.PI/2);put(m,shellM,-197,46,196);
+    slab(9,64,24,5,shellM,-197,46,TOP,rig,1.6);for(const y of[24,68])screw(-203,y,TOP,'x',rig,4)}
   rod(9.5,92,'x',alu,-240,46,196);rod(15,5,'x',yellow,-287,46,196);rod(6,4,'x',bolt,-291,46,196,rig,6);rod(12.5,5,'x',chrome,-203.5,46,196);
   spool=new T.Group();spool.position.copy(S);rig.add(spool);spoolMat=M(0xf2c230,{roughness:.36});
   const flm=M(0x39434a,{roughness:.45}),lip=M(0x4a565d,{roughness:.36}),W=6,spoke=.17;
@@ -118,8 +118,8 @@ function build(){
   cable=new T.Group();rig.add(cable);cable.userData={feed:new T.Mesh(new T.BufferGeometry(),new T.MeshStandardMaterial({color:0xf0f5f6,roughness:.25,transparent:true,opacity:.62})),loom:new T.Mesh(new T.BufferGeometry(),M(0x171c1f,{roughness:.8,bumpMap:grain(64,0,255,[40,4]),bumpScale:1}))};{const u=cable.userData;u.strand=new T.Mesh(new T.CylinderGeometry(1.15,1.15,1,10),spoolMat);u.strand.rotation.x=Math.PI/2;u.collar=new T.Mesh(solid(Object.assign(disc(4.6),{holes:[hole(1.6,0,0)]}),12,1,20),yellow)}for(const o of[cable.userData.feed,cable.userData.loom,cable.userData.strand,cable.userData.collar]){o.castShadow=true;cable.add(o)}
 
   // Screen, on a tilted pod
-  const pod=new T.Group();pod.position.set(118,-206,-26);pod.rotation.x=Math.PI/2-.42;rig.add(pod);slab(134,76,16,9,shellM,0,0,-8,pod,3);slab(128,70,2.4,7,rubber,0,0,1,pod,.8);
-  const cv=document.createElement('canvas');cv.width=768;cv.height=400;sctx=cv.getContext('2d');screen=new T.CanvasTexture(cv);screen.colorSpace=T.SRGBColorSpace;screen.anisotropy=8;const sm=new T.MeshBasicMaterial({map:screen,toneMapped:false});const sc=new T.Mesh(new T.PlaneGeometry(119,62),sm);sc.position.z=2.4;pod.add(sc);slab(110,26,26,6,shellM,118,-196,-48,rig,2);
+  const pod=new T.Group();pod.position.set(82,-236,-26);pod.rotation.x=Math.PI/2-.42;rig.add(pod);slab(134,76,16,9,shellM,0,0,-8,pod,3);slab(128,70,2.4,7,rubber,0,0,1,pod,.8);
+  const cv=document.createElement('canvas');cv.width=768;cv.height=400;sctx=cv.getContext('2d');screen=new T.CanvasTexture(cv);screen.colorSpace=T.SRGBColorSpace;screen.anisotropy=8;const sm=new T.MeshBasicMaterial({map:screen,toneMapped:false});const sc=new T.Mesh(new T.PlaneGeometry(119,62),sm);sc.position.z=2.4;pod.add(sc);slab(110,26,26,6,shellM,82,-222,-48,rig,2);
 
   // A cutting mat, printed with a centimeter grid and a ruler along the front, and the lights
   mats=new T.Group();rig.add(mats);const grid=paint(1024,1024,(c,w)=>{c.fillStyle='#164f45';c.fillRect(0,0,w,w);for(let k=0;k<=10;k++){const v=k*w/10,big=k%5===0;c.fillStyle=big?'rgba(226,240,196,.36)':'rgba(226,240,196,.13)';const t=big?3:2;c.fillRect(v-t/2,0,t,w);c.fillRect(0,v-t/2,w,t)}},{repeat:[50,50]});
@@ -127,7 +127,7 @@ function build(){
   const rule=paint(2048,150,(c,w,h)=>{c.clearRect(0,0,w,h);c.fillStyle='#e8e79c';c.fillRect(24,8,w-48,4);c.font='600 44px Bahnschrift,"Segoe UI",sans-serif';c.textAlign='center';for(let k=0;k<=500;k+=5){const x=24+k*(w-48)/500,l=k%50===0?52:k%10===0?36:20;c.fillRect(x-1.5,8,3,l);if(k%50===0)c.fillText(k/10,Math.max(40,Math.min(w-40,x)),104)}});
   // The wordmark, on the front of the printer
   {const t=new T.CanvasTexture(document.createElement('canvas'));t.image.width=1904;t.image.height=362;t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;const B=new T.Mesh(new T.PlaneGeometry(134,25.5),new T.MeshBasicMaterial({map:t,transparent:true,toneMapped:false}));
-    B.position.set(-91,-196.3,-31);B.rotation.x=Math.PI/2;rig.add(B);const im=new Image();im.onload=()=>{t.image.getContext('2d').drawImage(im,0,0,1904,362);t.needsUpdate=true;K.draw()};im.src='wordmark.svg'}
+    B.position.set(-115,-220.3,-31);B.rotation.x=Math.PI/2;rig.add(B);const im=new Image();im.onload=()=>{t.image.getContext('2d').drawImage(im,0,0,1904,362);t.needsUpdate=true;K.draw()};im.src='wordmark.svg'}
   const pool=paint(512,512,(c,w)=>{const g=c.createRadialGradient(w/2,w/2,w*.1,w/2,w/2,w/2);g.addColorStop(0,'rgba(14,58,52,0)');g.addColorStop(.45,'rgba(14,58,52,.28)');g.addColorStop(1,'rgba(14,58,52,1)');c.fillStyle=g;c.fillRect(0,0,w,w)});
   for(const[g,m,y,z]of[[new T.PlaneGeometry(500,36.6),rule,-318,-74.9],[new T.RingGeometry(0,2600,64),null,0,-74.6]]){const o=new T.Mesh(g,new T.MeshBasicMaterial({map:m||pool,transparent:true,depthWrite:false,toneMapped:false}));o.position.set(0,y,z);o.renderOrder=m?-2:-1;mats.add(o)}
   key=new T.DirectionalLight(0xfff6ea,2.7);key.position.set(-260,-420,620);key.target.position.set(0,0,120);key.castShadow=true;key.shadow.mapSize.set(2048,2048);Object.assign(key.shadow.camera,{left:-380,right:380,top:380,bottom:-380,near:200,far:1300});key.shadow.radius=5;key.shadow.bias=-.0006;key.shadow.normalBias=.6;rig.add(key,key.target);
@@ -150,7 +150,7 @@ export function stand(m){
   mats.position.z=plate_?-14:0;for(const o of rig.children)if(!o.isLight&&o!==bed&&o!==mats&&o!==key.target&&o!==grid0&&o!==below.target)o.visible=!plate_;if(!plate_)look('stay');else K.draw()}
 export const framePlate=()=>K.fly([0,0,0],[190,-370,250]);
 const PARK=78; // how far the plate waits below the nozzle
-export function home(dx,dy=0,how='whole'){if(how!=='whole')return look(how);look('stay');const k=Math.max(1,1.28/K.aspect());homeAt=[-30+282*k,-945*k,132+478*k];K.fly([-30,0,132],homeAt,[dx,dy])}
+export function home(dx,dy=0,how='whole'){if(how!=='whole')return look(how);look('stay');const k=Math.max(1,1.28/K.aspect());homeAt=[-34+296*k,-990*k,140+500*k];K.fly([-34,0,140],homeAt,[dx,dy])}
 // Moves in on the finished wordmark, unless someone has turned the view themselves, and back out again.
 let homeAt=null;const near_=(a,b)=>a&&b&&Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])<4;
 export function admire(dx){if(!near_(K.from()[1],homeAt))return false;const k=Math.max(1,1.28/K.aspect());K.fly([2,-4,186],[2+44*k,-4-146*k,186+278*k],[dx,0]);return true}
@@ -220,6 +220,7 @@ let lifted=[0,0];
 export const isUnder=()=>under;let told=null;export const onFlip=f=>told=f;
 function side(z){const u=mode==='plate'&&z<-1;if(u===under)return;under=u;for(const o of bed.children)if(o!==shell&&o!==core&&o!==tip)o.visible=!u;mats.visible=!u;below.visible=u;grid0.visible=u;told?.(u)}
 
+const ARCH=570; // how high the feed tube loops, to pass over the frame
 const MOUTH=306; // where the feed tube starts, above the reel
 let roll=0,pose=null,when=0;
 export function place(t,s={}){
@@ -235,7 +236,7 @@ export function place(t,s={}){
   const hot=Math.max(0,Math.min(1,((s.nozzle??(s.active===false?20:220))-60)/180));glow.emissiveIntensity=hot*.16;
   strip.material.emissiveIntensity=s.light?2.2:0;lamp.intensity=s.light?160:0;if(!s.still||hot>.5)for(const f of fans)f.rotation.y+=dt*(s.still?5:16);led.material.emissive.set(s.still?0xffc526:0x5fe08a);
   if(p?.printing&&!s.still)roll-=dt*.24;spool.rotation.x=roll;const fill=Math.max(.05,Math.min(1,s.spool??.7)),r=32+58*fill;wind(r);
-  if(cable.visible){const hx=x,hy=y+4,u=cable.userData,V=(a,b,c)=>new T.Vector3(a,b,c);u.strand.scale.y=MOUTH-190;u.strand.position.set(-238,46-r,(MOUTH+190)/2);u.collar.position.set(-238,46-r,MOUTH+2);u.feed.geometry.dispose();u.feed.geometry=new T.TubeGeometry(new T.CubicBezierCurve3(V(-238,46-r,MOUTH),V(-238,46-r,MOUTH+150),V(hx-40,hy,520),V(hx,hy-4,N+86)),40,1.9,8);u.loom.geometry.dispose();u.loom.geometry=new T.TubeGeometry(new T.CubicBezierCurve3(V(60,186,300),V(60,200,430),V(hx+30,hy+40,440),V(hx+12,hy+8,N+84)),36,4,8)}
+  if(cable.visible){const hx=x,hy=y+4,u=cable.userData,V=(a,b,c)=>new T.Vector3(a,b,c);u.strand.scale.y=MOUTH-190;u.strand.position.set(-238,46-r,(MOUTH+190)/2);u.collar.position.set(-238,46-r,MOUTH+2);u.feed.geometry.dispose();u.feed.geometry=new T.TubeGeometry(new T.CubicBezierCurve3(V(-238,46-r,MOUTH),V(-238,46-r,ARCH),V(hx-40,hy,ARCH),V(hx,hy-4,N+86)),40,1.9,8);u.loom.geometry.dispose();u.loom.geometry=new T.TubeGeometry(new T.CubicBezierCurve3(V(60,172,300),V(60,118,430),V(hx+30,Math.min(hy+20,120),430),V(hx+12,hy+8,N+84)),36,4,8)}
   const idle=s.share==null,pct=Math.round((s.share||0)*100),txt=[s.title,s.line,pct,s.nozzleText,s.still,idle].join('|');if(txt!==last){last=txt;const c=sctx,f='Bahnschrift,"Segoe UI",sans-serif';c.fillStyle='#0a201d';c.fillRect(0,0,768,400);screen.needsUpdate=true;c.textBaseline='middle';
     if(idle){c.textAlign='left';c.fillStyle='#eef4f2';let z=108;do{c.font=`600 ${z}px ${f}`;z-=6}while(c.measureText(s.title||'').width>660&&z>40);c.fillText(s.title||'',54,124);c.fillStyle='#a2b9b0';z=44;do{c.font=`${z}px ${f}`;z-=2}while(c.measureText(s.line||'').width>656&&z>24);c.fillText(s.line||'',56,212);c.fillStyle='#f2c230';c.fillRect(56,262,656,4);c.fillStyle='#ffb27a';c.font='600 52px '+f;c.fillText(s.nozzleText||'',56,324)}else{
     c.lineCap='round';c.lineWidth=30;c.strokeStyle='#22363e';c.beginPath();c.arc(186,200,120,0,TAU);c.stroke();if(pct>0){c.strokeStyle='#ffc526';c.beginPath();c.arc(186,200,120,-Math.PI/2,-Math.PI/2+TAU*Math.min(1,s.share));c.stroke()}

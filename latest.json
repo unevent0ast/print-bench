@@ -1,10 +1,10 @@
 {
- "version": "2.4.2",
+ "version": "2.4.3",
  "file": "Print Bench.exe",
- "sha256": "972c9ccb7f37ffe2b3339a1a454c75bd965374a8da64e8d976643d5b7d2227d8",
+ "sha256": "36a35373d6a83179e8d5f80093ad923a2c937a290ea7e319f8b82a9480e0c8b4",
  "size": 11028480,
  "notes": [
-  "The printer has its closed top frame back, taller so it stays out of the way",
-  "The belts move with the pulleys"
+  "The printer has one top frame, posts that stand fully on the base, and a screen nothing covers",
+  "The feed tube passes over the frame instead of through it"
  ]
 }
