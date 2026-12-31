@@ -2,9 +2,13 @@ package main
 
 import (
 	"bufio"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -78,7 +82,7 @@ func (a *App) setWarming(k int64, w Warming) {
 // preheat asks the printer to warm up, checks that it does, and tries the other way in if it doesn't.
 func (a *App) preheat(nozzle, bed int) error {
 	p := a.printer()
-	began, log := time.Now(), []string{}
+	began, tried := time.Now(), []string{}
 	note := func(what string) {
 		st := p.Status()
 		l := fmt.Sprintf("%2.0f s: %s. ", time.Since(began).Seconds(), what)
@@ -87,7 +91,7 @@ func (a *App) preheat(nozzle, bed int) error {
 		} else {
 			l += "No answer: " + st.Error
 		}
-		log = append(log, l)
+		tried = append(tried, l)
 	}
 	start := p.Status()
 	note("Before, firmware " + start.Firmware)
@@ -100,8 +104,11 @@ func (a *App) preheat(nozzle, bed int) error {
 		time.Sleep(1500 * time.Millisecond)
 		note("Cleared the old target")
 	}
+	// Written down before the heat goes on, so the shutoff outlives this copy of the app.
+	off := time.Now().Add(warmFor).Round(0)
+	saveHeat(heatNote{off, nozzle, bed})
 	if err := p.heat(nozzle, bed); err != nil {
-		return err
+		return err // it may have got through anyway, so the note stays
 	}
 	k := a.warm.Add(1)
 	a.setWarming(k, Warming{Step: "asking", Nozzle: nozzle, Bed: bed})
@@ -109,7 +116,6 @@ func (a *App) preheat(nozzle, bed int) error {
 	go func() {
 		defer a.busy.Add(-1)
 		// Never leave it hot by accident: cool down unless a print has begun or someone chose otherwise.
-		off := time.Now().Add(warmFor)
 		if a.warmsUp(k, p, start, nozzle, bed, heatWait[0]) {
 			a.setWarming(k, Warming{Step: "heating", Nozzle: nozzle, Bed: bed, Via: "the first request"})
 		} else if a.stillWanted(k, p) {
@@ -127,6 +133,7 @@ func (a *App) preheat(nozzle, bed int) error {
 				return
 			}
 			if !a.stillWanted(k, p) {
+				a.keepWarm(k, p, off)
 				return
 			}
 			note("Asked again from zero")
@@ -140,8 +147,9 @@ func (a *App) preheat(nozzle, bed int) error {
 				} else {
 					note("Other port accepted it")
 				}
-				w.Log = log
+				w.Log = tried
 				a.coolNow(p) // so it can't start heating later, when nobody expects it
+				a.heatOver(k)
 				a.setWarming(k, w)
 				return
 			}
@@ -160,11 +168,14 @@ func (a *App) keepWarm(k int64, p Printer, off time.Time) {
 		}
 		if st := p.Status(); st.OK && !idleState(st.State) {
 			a.setWarming(k, Warming{}) // a print has it now
+			a.heatOver(k)
 			return
 		}
 	}
 	if a.stillWanted(k, p) {
 		a.coolDown()
+	} else {
+		a.heatOver(k)
 	}
 }
 
@@ -206,6 +217,7 @@ func (a *App) coolDown() error {
 	k := a.warm.Add(1)
 	from := p.Status()
 	a.setWarming(k, Warming{Step: "cooling"})
+	saveHeat(heatNote{Off: time.Now().Round(0)}) // due now, until the temperature proves it's off
 	err := a.coolNow(p)
 	a.busy.Add(1)
 	go func() {
@@ -218,6 +230,7 @@ func (a *App) coolDown() error {
 			st := p.Status()
 			if st.OK && (!idleState(st.State) || st.Nozzle < 50 || st.Nozzle < from.Nozzle-3) {
 				a.setWarming(k, Warming{})
+				a.heatOver(k)
 				return
 			}
 			if st.OK {
@@ -242,6 +255,81 @@ func (a *App) tell(text string) {
 	if topic != "" {
 		phone(topic, text)
 	}
+}
+
+// ---- A shutoff that survives the app ----
+// Updating, crashing or restarting the PC all end this copy of the app, and its timer with it. So the shutoff time is
+// kept in a file from before the heat goes on until the printer is seen cooling or printing. The next copy to start
+// finds the file and finishes the job.
+
+type heatNote struct {
+	Off         time.Time // wall clock, so time the PC spends asleep counts
+	Nozzle, Bed int
+}
+
+func heatPath() string { return filepath.Join(dataDir(), "heat.json") }
+
+func saveHeat(h heatNote) {
+	if err := writeFile(heatPath(), h, 0o600); err != nil {
+		log.Println("heat note:", err)
+	}
+}
+
+// heatOver forgets the shutoff, unless a newer preheat has taken its place.
+func (a *App) heatOver(k int64) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.warm.Load() == k {
+		os.Remove(heatPath())
+	}
+}
+
+// resumeHeat picks up a shutoff that an earlier copy of the app left behind.
+func (a *App) resumeHeat(updated bool) {
+	a.mu.Lock()
+	ip := a.cfg.IP
+	a.mu.Unlock()
+	if ip == "" {
+		return
+	}
+	a.busy.Add(1) // the app stays open until this is settled
+	defer a.busy.Add(-1)
+	k, p := a.warm.Load(), a.printer()
+	var h heatNote
+	if b, err := os.ReadFile(heatPath()); err == nil {
+		if json.Unmarshal(b, &h) != nil {
+			h = heatNote{} // unreadable: treat it as due
+		}
+	} else if updated {
+		// Versions before 2.4.4 didn't leave a note. A printer that reaches full heat with nothing to print, right
+		// after an update, gets one.
+		found := false
+		for n := 0; n < 40 && !found && a.warm.Load() == k; n++ {
+			if n > 0 {
+				time.Sleep(10 * time.Second)
+			}
+			st := p.Status()
+			if st.OK && !idleState(st.State) {
+				return
+			}
+			found = st.OK && st.NozzleT > 100 && st.Nozzle > st.NozzleT-15
+			h = heatNote{time.Now().Add(warmFor).Round(0), int(st.NozzleT), int(st.BedT)}
+		}
+		if !found || a.warm.Load() != k {
+			return
+		}
+		saveHeat(h)
+	} else {
+		return
+	}
+	if !a.warm.CompareAndSwap(k, k+1) {
+		return // someone has already asked for something else
+	}
+	k++
+	if time.Now().Before(h.Off) {
+		a.setWarming(k, Warming{Step: "heating", Nozzle: h.Nozzle, Bed: h.Bed})
+	}
+	a.keepWarm(k, p, h.Off)
 }
 
 // ---- A printer that has locked up ----

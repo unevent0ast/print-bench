@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-const version = "2.4.3"
+const version = "2.4.4"
 
 //go:embed web
 var webFS embed.FS
@@ -977,6 +977,7 @@ func main() {
 	}()
 	go http.Serve(ln, a.guard(tok, host, mux))
 	go keepIcon()
+	go a.resumeHeat(updated)
 	if !updated {
 		openWindow("http://" + host + "/open?t=" + tok)
 	}

@@ -1,10 +1,9 @@
 {
- "version": "2.4.3",
+ "version": "2.4.4",
  "file": "Print Bench.exe",
- "sha256": "36a35373d6a83179e8d5f80093ad923a2c937a290ea7e319f8b82a9480e0c8b4",
- "size": 11028480,
+ "sha256": "1bdf2747b9fcb203541e7c799e7d8a31af5399e3374b246bf7058dc5b6e8f859",
+ "size": 11035648,
  "notes": [
-  "The printer has one top frame, posts that stand fully on the base, and a screen nothing covers",
-  "The feed tube passes over the frame instead of through it"
+  "The preheat shutoff now survives updates, crashes and restarts, so there is no need to press Cool down before updating"
  ]
 }
