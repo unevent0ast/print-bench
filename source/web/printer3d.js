@@ -177,7 +177,7 @@ const DEEP=90000; // most inside strokes to draw at once
 // The outside is drawn for the whole part. The inside is only drawn for the newest layers, because the rest is covered.
 export function load(line,o={}){
   drop();tl=line;wide=line.wide||.44;ln=strokes(line);const c=hue(o.color);mat.color.set(0xffffff);spoolMat.color.copy(c);
-  const s=ln.seg,n=ln.from.length,tint=(role,z,h)=>{const q=(Math.round(z/h)%2?(byType?.88:.9):1),t=c.clone();if(byType)return t.set(HUES[role]).multiplyScalar(q);const k=BASE[role];if(k===3)return t.lerp(new T.Color(0x93a6ad),.72).multiplyScalar(.8);if(k===2)return t.set(0x6fa9c4).multiplyScalar(q);if(k===1)return t.multiplyScalar(.6*q);if(k===4)return t.multiplyScalar(q).lerp(new T.Color(0xffffff),.1);return t.multiplyScalar(q)};
+  const s=ln.seg,n=ln.from.length,tint=(role,z,h)=>{const q=(Math.round(z/h)%2?(byType?.88:line.even?.965:.9):1),t=c.clone();if(byType)return t.set(HUES[role]).multiplyScalar(q);const k=BASE[role];if(k===3)return t.lerp(new T.Color(0x93a6ad),.72).multiplyScalar(.8);if(k===2)return t.set(0x6fa9c4).multiplyScalar(q);if(k===1)return t.multiplyScalar(.6*q);if(k===4)return t.multiplyScalar(q).lerp(new T.Color(0xffffff),.1);return t.multiplyScalar(q)};
   let low=1e9;for(let i=0;i<n;i++)low=Math.min(low,s[i*7+4]);low+=.05;const outs=[],ins=[];for(let i=0;i<n;i++)(BASE[s[i*7+6]]===1&&s[i*7+4]>low?ins:outs).push(i);
   const fill=(m,a,b,list)=>{for(let k=a;k<b;k++){const i=list[k]*7;m.setMatrixAt(k-a,lay(s[i],s[i+1],s[i+2],s[i+3],s[i+4],s[i+5]));m.setColorAt(k-a,tint(s[i+6],s[i+4],s[i+5]))}m.instanceMatrix.needsUpdate=true;if(m.instanceColor)m.instanceColor.needsUpdate=true};
   shell=new T.InstancedMesh(bar(),mat,Math.max(outs.length,1));fill(shell,0,outs.length,outs);shell.userData={list:Uint32Array.from(outs)};
@@ -214,14 +214,14 @@ let roll=0,pose=null,when=0;
 export function place(t,s={}){
   if(!rig)return;let x=0,y=60,z=s.active===false?PARK:pose?.z??0,p=null;const now=performance.now(),dt=Math.min(.1,(now-when)/1000);when=now;
   if(tl&&s.active!==false){p=at(tl,t);x=p.x;y=p.y;z=p.z}
-  x=Math.max(-118,Math.min(118,x));y=Math.max(-118,Math.min(118,y));const was=pose;pose={x,y,z};
+  x=Math.max(-118,Math.min(118,x));y=Math.max(-118,Math.min(118,y));if(s.away){const k=s.away*s.away*(3-2*s.away);x+=(0-x)*k;y+=(108-y)*k;z+=46*k}const was=pose;pose={x,y,z};
   beam.position.y=y+38;head.position.x=x;bed.position.z=N-z;
   if(was)wheels.forEach((w,i)=>w.rotation.z+=((i<2?1:-1)*(x-was.x)+(y-was.y))/9);
   if(shell){const n=p?p.done:0;grown(n);
     tip.visible=!!(p&&p.printing&&p.u>0);if(tip.visible){let lo=0,hi=ln.from.length-1;while(lo<hi){const m=(lo+hi+1)>>1;ln.from[m]<=n?lo=m:hi=m-1}const q=lo*7,sg=ln.seg;if(sg[q]===undefined)tip.visible=false;else{tip.setMatrixAt(0,lay(sg[q],sg[q+1],p.x,p.y,sg[q+4],sg[q+5]));tip.setColorAt(0,tip.userData.tint(sg[q+6],sg[q+4],sg[q+5]));tip.instanceMatrix.needsUpdate=true;tip.instanceColor.needsUpdate=true}}}
   const hot=Math.max(0,Math.min(1,((s.nozzle??(s.active===false?20:220))-60)/180));glow.emissiveIntensity=hot*.16;
   strip.material.emissiveIntensity=s.light?2.2:0;lamp.intensity=s.light?160:0;if(!s.still||hot>.5)for(const f of fans)f.rotation.y+=dt*(s.still?5:16);led.material.emissive.set(s.still?0xf2b91d:0x5fe08a);
-  if(p?.printing&&!s.still)roll+=.004;spool.rotation.x=roll;const fill=Math.max(.05,Math.min(1,s.spool??.7)),r=32+58*fill;wind(r);
+  if(p?.printing&&!s.still)roll-=dt*.24;spool.rotation.x=roll;const fill=Math.max(.05,Math.min(1,s.spool??.7)),r=32+58*fill;wind(r);
   if(cable.visible){const hx=x,hy=y+4,u=cable.userData,V=(a,b,c)=>new T.Vector3(a,b,c);u.strand.scale.y=MOUTH-190;u.strand.position.set(-238,46-r,(MOUTH+190)/2);u.collar.position.set(-238,46-r,MOUTH+2);u.feed.geometry.dispose();u.feed.geometry=new T.TubeGeometry(new T.CubicBezierCurve3(V(-238,46-r,MOUTH),V(-238,46-r,MOUTH+150),V(hx-40,hy,520),V(hx,hy-4,N+86)),40,1.9,8);u.loom.geometry.dispose();u.loom.geometry=new T.TubeGeometry(new T.CubicBezierCurve3(V(60,186,300),V(60,200,430),V(hx+30,hy+40,440),V(hx+12,hy+8,N+84)),36,4,8)}
   const idle=s.share==null,pct=Math.round((s.share||0)*100),txt=[s.title,s.line,pct,s.nozzleText,s.still,idle].join('|');if(txt!==last){last=txt;const c=sctx,f='Bahnschrift,"Segoe UI",sans-serif';c.fillStyle='#0a201d';c.fillRect(0,0,768,400);screen.needsUpdate=true;c.textBaseline='middle';
     if(idle){c.textAlign='left';c.fillStyle='#eef4f2';let z=108;do{c.font=`600 ${z}px ${f}`;z-=6}while(c.measureText(s.title||'').width>660&&z>40);c.fillText(s.title||'',54,124);c.fillStyle='#a2b9b0';z=44;do{c.font=`${z}px ${f}`;z-=2}while(c.measureText(s.line||'').width>656&&z>24);c.fillText(s.line||'',56,212);c.fillStyle='#f2c230';c.fillRect(56,262,656,4);c.fillStyle='#ffb27a';c.font='600 52px '+f;c.fillText(s.nozzleText||'',56,324)}else{
