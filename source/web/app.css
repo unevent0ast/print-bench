@@ -153,12 +153,14 @@ details summary{cursor:pointer;padding:6px 0;font-weight:600}
 .fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 
 /* Pop-ups, and the lists that slide in from the side */
-dialog{border:0;border-radius:10px;background:var(--panel);color:var(--ink);padding:24px;width:min(540px,92vw);max-height:88vh;overflow:auto;box-shadow:0 18px 60px #04140f99}
+dialog{border:0;border-radius:10px;background:var(--panel);color:var(--ink);padding:0;width:min(540px,92vw);max-height:94vh;overflow:hidden;box-shadow:0 18px 60px #04140f99}
 dialog::backdrop{background:#061d19a6}
-dialog form{display:grid;gap:14px}dialog h2{font-size:21px}
+dialog[open]{display:flex}dialog form{display:grid;gap:14px;align-content:start;padding:0 24px 22px;flex:1;min-width:0;overflow:auto}dialog h2{font-size:21px}
 dialog.sheet{margin:54px 0 0 auto;height:calc(100% - 54px);max-height:none;width:min(480px,94vw);border-radius:0;box-shadow:-18px 0 60px #04140f80}
 dialog.sheet::backdrop{background:#061d1959}
-dialog.sheet form{grid-template-columns:minmax(0,1fr)}dialog.sheet .x{position:absolute;right:16px;top:20px}dialog.sheet>form>h2{font-size:26px;padding-right:80px}
+dialog.sheet form{grid-template-columns:minmax(0,1fr)}dialog.sheet>form>h2{font-size:26px}
+dialog>form>h2{position:sticky;top:0;z-index:1;margin:0 -24px -6px;padding:20px 62px 10px 24px;background:var(--panel)}.shop{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end;background:var(--soft);border-radius:8px;padding:12px 14px 14px}.shop>p,.shop>a{grid-column:1/-1}dialog a:not(.btn){color:var(--link)}dialog:focus{outline:0}
+.x{position:absolute;z-index:2;right:14px;top:14px;width:40px;height:40px;min-height:0;padding:0;border-color:transparent;background:var(--panel);display:grid;place-items:center;border-radius:8px}.x:hover:not(:disabled){background:var(--soft);border-color:transparent}.x svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 dialog.wide-dlg{width:min(900px,94vw)}
 .plist{display:grid;gap:10px;max-height:44vh;overflow:auto;overflow-wrap:anywhere;border-block:1px solid var(--line);padding:10px 2px}.sheet .plist{max-height:none}
 code{font-family:Consolas,monospace;background:var(--soft);padding:6px 8px;border-radius:5px;display:block;user-select:all;overflow-wrap:anywhere;font-size:13px}

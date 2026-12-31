@@ -22,23 +22,24 @@ const printerPort = "8898"
 type Printer struct{ IP, Serial, Code string }
 
 type PrinterStatus struct {
-	OK       bool    `json:"ok"`
-	Error    string  `json:"error,omitempty"`
-	Name     string  `json:"name,omitempty"`
-	State    string  `json:"state,omitempty"`
-	Firmware string  `json:"firmware,omitempty"`
-	Nozzle   float64 `json:"nozzle"`
-	NozzleT  float64 `json:"nozzleTarget"`
-	Bed      float64 `json:"bed"`
-	BedT     float64 `json:"bedTarget"`
-	File     string  `json:"file,omitempty"`
-	Progress float64 `json:"progress"`
-	Left     float64 `json:"left"`
-	Layer    float64 `json:"layer"`
-	Layers   float64 `json:"layers"`
-	Elapsed  float64 `json:"elapsed"`
-	Speed    float64 `json:"speed"`
-	Light    bool    `json:"light"`
+	OK       bool     `json:"ok"`
+	Error    string   `json:"error,omitempty"`
+	Name     string   `json:"name,omitempty"`
+	State    string   `json:"state,omitempty"`
+	Firmware string   `json:"firmware,omitempty"`
+	Nozzle   float64  `json:"nozzle"`
+	NozzleT  float64  `json:"nozzleTarget"`
+	Bed      float64  `json:"bed"`
+	BedT     float64  `json:"bedTarget"`
+	File     string   `json:"file,omitempty"`
+	Progress float64  `json:"progress"`
+	Left     float64  `json:"left"`
+	Layer    float64  `json:"layer"`
+	Layers   float64  `json:"layers"`
+	Elapsed  float64  `json:"elapsed"`
+	Speed    float64  `json:"speed"`
+	Light    bool     `json:"light"`
+	Warming  *Warming `json:"warming,omitempty"`
 }
 
 var noProxy = &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: 5 * time.Second}).DialContext, ExpectContinueTimeout: 2 * time.Second, DisableKeepAlives: true}

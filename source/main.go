@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-const version = "2.0.0"
+const version = "2.1.0"
 
 //go:embed web
 var webFS embed.FS
@@ -46,6 +46,7 @@ type App struct {
 	store   Store
 	desk    Desk
 	warm    atomic.Int64
+	warming Warming
 	idle    atomic.Int32
 	busy    atomic.Int32
 	quit    chan struct{}
@@ -345,7 +346,16 @@ func (a *App) routes(mux *http.ServeMux) {
 		}
 		return st, writeFile(a.cfgPath(), a.cfg, 0o600)
 	}))
-	mux.HandleFunc("GET /api/printer", a.api(func(r *http.Request) (any, error) { return a.printer().Status(), nil }))
+	mux.HandleFunc("GET /api/printer", a.api(func(r *http.Request) (any, error) {
+		st := a.printer().Status()
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		if a.warming.Step != "" {
+			w := a.warming
+			st.Warming = &w
+		}
+		return st, nil
+	}))
 	mux.HandleFunc("POST /api/job", a.api(func(r *http.Request) (any, error) {
 		var q struct{ Action string }
 		if err := body(r, &q); err != nil {

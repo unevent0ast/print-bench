@@ -27,6 +27,7 @@ type Spool struct {
 	Price    float64 `json:"price"` // for the whole spool
 	Loaded   bool    `json:"loaded"`
 	Gone     bool    `json:"gone"`
+	Link     string  `json:"link,omitempty"` // where it was bought
 }
 
 func (s Spool) perGram() float64 {
@@ -300,6 +301,13 @@ func (a *App) workRoutes(mux *http.ServeMux, num func(*http.Request) int) {
 			return view(), nil
 		}))
 	}
+	mux.HandleFunc("POST /api/lookup", a.api(func(r *http.Request) (any, error) {
+		var q struct{ Text string }
+		if err := body(r, &q); err != nil {
+			return nil, err
+		}
+		return lookupSpool(r.Context(), q.Text)
+	}))
 	do("spool", func(r *http.Request, d *Desk) error {
 		var q struct {
 			Spool
@@ -342,6 +350,7 @@ func (a *App) workRoutes(mux *http.ServeMux, num func(*http.Request) int) {
 			return bad("check the weights and the price. What's left can't be more than a full spool")
 		}
 		s.Gone = false
+		s.Link = tidyLink(s.Link)
 		if at >= 0 {
 			s.Loaded = d.Spools[at].Loaded
 			d.Spools[at] = s
@@ -445,27 +454,17 @@ func (a *App) workRoutes(mux *http.ServeMux, num func(*http.Request) int) {
 				return nil, bad("the printer is %s, so its temperatures were left alone", st.State)
 			}
 			if q.Action == "cool" {
-				a.warm.Add(1)
-				return Dict{"ok": true}, p.heat(-100, -100)
+				return Dict{"ok": true}, a.coolDown()
+			}
+			if st.State == "error" {
+				return nil, bad("the printer is showing an error. Clear it on its own screen first")
 			}
 			if q.Nozzle < 0 || q.Nozzle > 240 || q.Bed < 0 || q.Bed > 110 {
 				return nil, bad("those temperatures are outside the preheat limits")
 			}
-			if err := p.heat(q.Nozzle, q.Bed); err != nil {
+			if err := a.preheat(q.Nozzle, q.Bed); err != nil {
 				return nil, err
 			}
-			// Never leave it hot by accident: cool down unless a print has begun.
-			k := a.warm.Add(1)
-			a.busy.Add(1)
-			time.AfterFunc(warmFor, func() {
-				defer a.busy.Add(-1)
-				if a.warm.Load() != k {
-					return
-				}
-				if st := p.Status(); st.OK && idleState(st.State) {
-					p.heat(-100, -100)
-				}
-			})
 			return Dict{"ok": true}, nil
 		}
 		return nil, bad("unknown action")

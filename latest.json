@@ -1,12 +1,12 @@
 {
- "version": "2.0.0",
+ "version": "2.1.0",
  "file": "Print Bench.exe",
- "sha256": "8523f2bfda4617227268b6fb04eab969f3683b9735e8683cc7749930c120f97c",
- "size": 10613248,
+ "sha256": "8056c7ed5225e6911e123c505add411f37f787436f2370fca563335633880601",
+ "size": 10746880,
  "notes": [
-  "New name: workbench. Your files, profiles and settings carry over",
-  "The app opens on your printer: live status, the print on its plate, and what to do next",
-  "A new look, previews beside every file, and the main button always in reach",
-  "Models sit on the printer's own plate, in the color of your loaded spool"
+  "Preheat fixed: it tries a second way to reach the printer, and only says heating once the temperature rises",
+  "An X in the corner of every pop-up and side panel",
+  "Paste an Amazon link or product title to fill in a new spool, with an Order again link after",
+  "Numbers stay on the same line as their units"
  ]
 }
