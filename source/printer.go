@@ -40,6 +40,7 @@ type PrinterStatus struct {
 	Speed    float64  `json:"speed"`
 	Light    bool     `json:"light"`
 	Warming  *Warming `json:"warming,omitempty"`
+	Frozen   bool     `json:"frozen,omitempty"`
 }
 
 var noProxy = &http.Transport{Proxy: nil, DialContext: (&net.Dialer{Timeout: 5 * time.Second}).DialContext, ExpectContinueTimeout: 2 * time.Second, DisableKeepAlives: true}

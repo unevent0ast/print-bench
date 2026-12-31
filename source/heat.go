@@ -21,7 +21,7 @@ type Warming struct {
 	Step   string   `json:"step"` // asking, trying, heating, failed, cooling, stuck, or empty
 	Nozzle int      `json:"nozzle"`
 	Bed    int      `json:"bed"`
-	Why    string   `json:"why,omitempty"`
+	Via    string   `json:"via,omitempty"` // which request got it heating
 	Log    []string `json:"log,omitempty"` // what was tried, for working out why it failed
 }
 
@@ -111,7 +111,7 @@ func (a *App) preheat(nozzle, bed int) error {
 		// Never leave it hot by accident: cool down unless a print has begun or someone chose otherwise.
 		off := time.Now().Add(warmFor)
 		if a.warmsUp(k, p, start, nozzle, bed, heatWait[0]) {
-			a.setWarming(k, Warming{Step: "heating", Nozzle: nozzle, Bed: bed})
+			a.setWarming(k, Warming{Step: "heating", Nozzle: nozzle, Bed: bed, Via: "the first request"})
 		} else if a.stillWanted(k, p) {
 			a.setWarming(k, Warming{Step: "trying", Nozzle: nozzle, Bed: bed})
 			note("Asked once")
@@ -122,7 +122,7 @@ func (a *App) preheat(nozzle, bed int) error {
 			time.Sleep(1500 * time.Millisecond)
 			p.heat(nozzle, bed)
 			if a.warmsUp(k, p, start, nozzle, bed, heatWait[0]) {
-				a.setWarming(k, Warming{Step: "heating", Nozzle: nozzle, Bed: bed})
+				a.setWarming(k, Warming{Step: "heating", Nozzle: nozzle, Bed: bed, Via: "the second request"})
 				a.keepWarm(k, p, off)
 				return
 			}
@@ -132,9 +132,9 @@ func (a *App) preheat(nozzle, bed int) error {
 			note("Asked again from zero")
 			err := p.lines("M104 S"+strconv.Itoa(nozzle), "M140 S"+strconv.Itoa(bed))
 			if a.warmsUp(k, p, start, nozzle, bed, heatWait[1]) {
-				a.setWarming(k, Warming{Step: "heating", Nozzle: nozzle, Bed: bed})
+				a.setWarming(k, Warming{Step: "heating", Nozzle: nozzle, Bed: bed, Via: "the other command port"})
 			} else if a.stillWanted(k, p) {
-				w := Warming{Step: "failed", Nozzle: nozzle, Bed: bed, Why: "it took the command but stayed cold"}
+				w := Warming{Step: "failed", Nozzle: nozzle, Bed: bed}
 				if err != nil {
 					note("Other port: " + err.Error())
 				} else {
@@ -242,4 +242,28 @@ func (a *App) tell(text string) {
 	if topic != "" {
 		phone(topic, text)
 	}
+}
+
+// ---- A printer that has locked up ----
+// The part that runs the screen and the network can carry on after the part that runs the heaters and motors has
+// stopped. It then takes a print, says it's printing, and stays cold at 0% until it's switched off and on.
+
+type coldWatch struct {
+	print string
+	since time.Time
+	n, b  float64
+	told  bool
+}
+
+const coldFor = 4 * time.Minute
+
+// check says whether this print has sat cold and unmoving for too long.
+func (c *coldWatch) check(print string, st PrinterStatus, now time.Time) bool {
+	paused := strings.HasPrefix(st.State, "paus")
+	if c.print != print || c.since.IsZero() || paused || st.Progress > 0 || st.Layer > 0 || st.Nozzle > c.n+4 || st.Bed > c.b+2 || st.Nozzle > 60 || st.Bed > 40 {
+		*c = coldWatch{print: print, since: now, n: st.Nozzle, b: st.Bed}
+		return false
+	}
+	c.n, c.b = min(c.n, st.Nozzle), min(c.b, st.Bed)
+	return now.Sub(c.since) >= coldFor
 }

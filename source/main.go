@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-const version = "2.2.0"
+const version = "2.2.1"
 
 //go:embed web
 var webFS embed.FS
@@ -47,6 +47,7 @@ type App struct {
 	desk    Desk
 	warm    atomic.Int64
 	warming Warming
+	frozen  atomic.Bool // it has a print but isn't heating or moving
 	idle    atomic.Int32
 	busy    atomic.Int32
 	quit    chan struct{}
@@ -354,6 +355,7 @@ func (a *App) routes(mux *http.ServeMux) {
 			w := a.warming
 			st.Warming = &w
 		}
+		st.Frozen = st.OK && !idleState(st.State) && a.frozen.Load()
 		return st, nil
 	}))
 	mux.HandleFunc("POST /api/job", a.api(func(r *http.Request) (any, error) {

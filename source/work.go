@@ -196,12 +196,15 @@ func (a *App) finish(outcome string, progress float64) {
 
 // follow looks at the printer now and then while a print is on, whether or not the window is open.
 func (a *App) follow() {
+	var cold coldWatch
 	for {
 		time.Sleep(followEvery)
 		a.mu.Lock()
 		act := a.desk.Active
 		a.mu.Unlock()
 		if act == nil {
+			a.frozen.Store(false)
+			cold = coldWatch{}
 			continue
 		}
 		st := a.printer().Status()
@@ -211,6 +214,12 @@ func (a *App) follow() {
 		age := time.Now().Unix() - act.Began
 		same := st.File == "" || strings.Contains(st.File, strings.TrimSuffix(act.File, ".gcode"))
 		busy := !idleState(st.State)
+		stuck := busy && same && cold.check(act.Print, st, time.Now())
+		a.frozen.Store(stuck)
+		if stuck && !cold.told {
+			cold.told = true
+			a.tell(act.Name + " hasn't started. The printer took it but isn't heating or moving. Switch the printer off, wait 10 seconds, and switch it on again.")
+		}
 		switch {
 		case busy && same:
 			if !act.Seen || st.Progress > act.Progress {
