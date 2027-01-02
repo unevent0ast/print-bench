@@ -1,9 +1,9 @@
 {
- "version": "2.4.6",
+ "version": "2.4.7",
  "file": "Print Bench.exe",
- "sha256": "a25f2b822c1875738f746943404474f7ab51ce7207fedc2475ef20e22e9ab391",
- "size": 11035648,
+ "sha256": "85b5834fd4b9ce95f8930417efef4c21d7bb58844644d40e6dd889bd03a18bdd",
+ "size": 11036160,
  "notes": [
-  "The printer is tall again, with the moving arm mounted inside the frame, straight onto the top bars"
+  "Copies now work for 3MF files too, and you can set them on the Print tab as well as in Settings"
  ]
 }

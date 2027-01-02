@@ -1292,7 +1292,7 @@ func (a *App) names(l *Library, p *Project, v *Version, cs []Change, tag string)
 func (a *App) setCombo(id string, n int, c Combo, t Transform) (any, error) {
 	out, err := a.edit(id, n, func(p *Project, v *Version) error {
 		if v.Type == "3mf" {
-			t = Transform{Scale: 100, Copies: 0}
+			t = Transform{Scale: 100, Copies: t.Copies} // it keeps the position saved in it
 		}
 		if c == v.Combo && t == v.Transform {
 			return nil

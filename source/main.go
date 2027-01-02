@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-const version = "2.4.6"
+const version = "2.4.7"
 
 //go:embed web
 var webFS embed.FS
@@ -504,7 +504,8 @@ func (a *App) routes(mux *http.ServeMux) {
 		exe, _ := a.orca()
 		dir := a.store.vdir(p, v)
 		model := filepath.Join(dir, "original.3mf")
-		if v.Type != "3mf" {
+		project := v.Type == "3mf" && v.Transform.Copies < 2 // copies are made from its shape
+		if !project {
 			t, err := readSTL(filepath.Join(dir, "model.stl"))
 			if err != nil {
 				return nil, err
@@ -522,7 +523,7 @@ func (a *App) routes(mux *http.ServeMux) {
 		}
 		part := filepath.Join(dir, "print-"+token(4)+".gcode")
 		defer os.Remove(part)
-		info, checks, err := sliceModel(exe, l, v.Combo, model, v.Type == "3mf", part)
+		info, checks, err := sliceModel(exe, l, v.Combo, model, project, part)
 		if err != nil {
 			return nil, bad("%s", err.Error())
 		}
