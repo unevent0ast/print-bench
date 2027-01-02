@@ -45,6 +45,7 @@ export class Follow{
   report(s,now){
     const tl=this.tl,on=s.state==='printing',n=tl.layers.length;this.moving=on;
     if(s.state==='completed'){this.goal=this.end=tl.total;this.moving=true;return}
+    if(s.state==='heating'&&!this.first){this.first=true;this.layer=null;this.since=0;this.rate=1} // it wasn't the real start after all
     if(!on&&!/^paus/.test(s.state)){if(this.first){this.t=0;this.goal=this.end=0;this.held=s.state==='heating'}return}
     const speed=(s.speed>=10?s.speed:100)/100;
     if(s.layer>0&&s.layers>0&&n){

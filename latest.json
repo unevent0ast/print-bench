@@ -1,10 +1,9 @@
 {
- "version": "2.4.8",
+ "version": "2.4.9",
  "file": "Print Bench.exe",
- "sha256": "7c742023a400d1f661d0cb3dbb8e2d5d09948ddc5296201a548d332a2b87e1f2",
+ "sha256": "9a5760ccbd16881d9b33a9b44fb602b31d5e73f46e7e2de18760302870a49845",
  "size": 11042816,
  "notes": [
-  "The live view waits until the plate and nozzle are fully heated before it starts printing",
-  "workbench looks for updates every time you open it, and offers a new one right away"
+  "The live view also waits while the printer cools the nozzle to get ready and heats it again, and only then starts printing"
  ]
 }
