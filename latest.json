@@ -1,9 +1,9 @@
 {
- "version": "2.4.9",
+ "version": "2.5.0",
  "file": "Print Bench.exe",
- "sha256": "9a5760ccbd16881d9b33a9b44fb602b31d5e73f46e7e2de18760302870a49845",
- "size": 11042816,
+ "sha256": "4545b6ee8b6a2df0e0cf09224ff5fc66725b9c9e26e0b9c779078778d61f8676",
+ "size": 11052032,
  "notes": [
-  "The live view also waits while the printer cools the nozzle to get ready and heats it again, and only then starts printing"
+  "The live view now follows how the printer really starts: heat up, cool the nozzle to measure the plate, heat again, purge lines, then the first layer"
  ]
 }

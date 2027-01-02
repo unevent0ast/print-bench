@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-const version = "2.4.9"
+const version = "2.5.0"
 
 //go:embed web
 var webFS embed.FS
@@ -48,6 +48,7 @@ type App struct {
 	desk    Desk
 	warm    atomic.Int64
 	warming Warming
+	starts  startLog
 	frozen  atomic.Bool // it has a print but isn't heating or moving
 	idle    atomic.Int32
 	busy    atomic.Int32
@@ -352,6 +353,9 @@ func (a *App) routes(mux *http.ServeMux) {
 		st := a.printer().Status()
 		a.mu.Lock()
 		defer a.mu.Unlock()
+		if a.starts.add(st, time.Now()) {
+			os.WriteFile(a.startLogPath(), []byte(strings.Join(a.starts.rows, "\n")), 0o600)
+		}
 		if a.warming.Step != "" {
 			w := a.warming
 			st.Warming = &w
@@ -965,6 +969,7 @@ func main() {
 	mux := http.NewServeMux()
 	a.routes(mux)
 	a.updateRoutes(mux, tok, host)
+	a.startLogRoute(mux)
 	// Some PCs have the wrong type registered for these, which would leave the window blank.
 	for e, t := range map[string]string{".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8", ".wasm": "application/wasm", ".json": "application/json", ".svg": "image/svg+xml", ".html": "text/html; charset=utf-8"} {
 		mime.AddExtensionType(e, t)

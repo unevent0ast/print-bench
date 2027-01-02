@@ -48,10 +48,11 @@ export class Follow{
     if(s.state==='heating'&&!this.first){this.first=true;this.layer=null;this.since=0;this.rate=1} // it wasn't the real start after all
     if(!on&&!/^paus/.test(s.state)){if(this.first){this.t=0;this.goal=this.end=0;this.held=s.state==='heating'}return}
     const speed=(s.speed>=10?s.speed:100)/100;
-    if(s.layer>0&&s.layers>0&&n){
+    // Watched from the start: it opens with the purge lines, which come before the first layer.
+    if(s.layer>1||this.first&&s.hotFor==null)this.held=false;const lay=s.layer>0?s.layer:this.held?1:0;if(lay>0&&s.layers>0&&n){
       // Some firmware counts differently from the file, so go by the share of the print when the totals disagree.
-      const L=Math.min(n,Math.max(1,Math.abs(s.layers-n)<=1?s.layer:Math.round(s.layer/s.layers*n))),a=tl.layers[L-1],b=tl.layers[L]??tl.total;
-      if(this.first){this.goal=this.t=this.held&&L===1?a:Math.min(b,Math.max(a,(s.progress||0)*tl.total))} // seen from the start, so begin at the beginning
+      const L=Math.min(n,Math.max(1,Math.abs(s.layers-n)<=1||lay===1?lay:Math.round(lay/s.layers*n))),a=this.held&&L===1?0:tl.layers[L-1],b=tl.layers[L]??tl.total;
+      if(this.first){this.goal=this.t=this.held&&L===1?Math.min(b,s.hotFor||0):Math.min(b,Math.max(a,(s.progress||0)*tl.total))} // seen from the start, so begin at the beginning
       else if(L!==this.layer){if(this.layer&&L===this.layer+1&&this.since){const took=(now-this.since)/1000,plan=tl.layers[L-1]-tl.layers[L-2];if(took>3&&plan>3)this.rate=Math.min(3,Math.max(.3,this.rate*.6+plan/took*.4))}this.goal=Math.max(a,Math.min(b,this.goal))}
       if(L!==this.layer){this.since=this.layer===null?0:now;this.layer=L}
       this.end=b;if(this.goal<a)this.goal=a;if(this.goal>b)this.goal=b;this.speed=speed*this.rate}

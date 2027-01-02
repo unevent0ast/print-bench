@@ -315,7 +315,7 @@ async function setup(){
   dialog('Setup',el('h3',{},'Printer'),el('label.f',{},'Address',ip),el('label.f',{},'Serial number',sn),el('label.f',{},'Check code',cc),el('p.muted.small',{},'The check code is encrypted for your Windows account and stays on this computer.'),
     el('h3',{},'OrcaSlicer'),el('label.f',{},'Program',ox),S.orcaOK?el('p.small',{},'Found.'):el('p.small.bad',{},'Not found. Paste the full path to orca-slicer.exe.'),S.profileError&&el('p.small.bad',{},S.profileError),
     el('h3',{},'Alerts when a print ends'),alertBox(),
-    el('h3',{},'Claude'),cl,el('h3',{},'Updates'),el('div.row',{},el('span.small',{},`This is version ${S.version}. Ctrl+U checks for a new one from anywhere.`),el('button.quiet',{type:'button',onclick:e=>work(e.currentTarget,'Checking',async()=>{const u=await api('update?force');u.available?updateDlg(u):toast('You have the newest version')})},'Check for updates')),el('div.row',{},el('button.main',{},'Save and test')),
+    el('h3',{},'Claude'),cl,el('h3',{},'Updates'),el('div.row',{},el('span.small',{},`This is version ${S.version}. Ctrl+U checks for a new one from anywhere.`),S.hasCode&&el('button.quiet',{type:'button',onclick:async()=>{try{const r=await api('startlog');if(!r.text)return toast('Nothing recorded yet. It fills in the next time a print starts while workbench is open.');await navigator.clipboard.writeText(r.text);toast('Copied. It lists the temperatures and layers while the last print got ready')}catch(x){fail(x)}}},'Copy the last print\'s start-up'),el('button.quiet',{type:'button',onclick:e=>work(e.currentTarget,'Checking',async()=>{const u=await api('update?force');u.available?updateDlg(u):toast('You have the newest version')})},'Check for updates')),el('div.row',{},el('button.main',{},'Save and test')),
     async()=>{const r=await api('setup',{ip:ip.value,serial:sn.value,code:cc.value,orcaExe:ox.value===(S.orcaExe||'')?'':ox.value,orcaRoot:''});st=r;bar2();await refresh();if(r.ok){close();toast(`Connected to ${r.name}`)}else toast('Saved, but the printer didn\'t connect. '+r.error,true)});
   const show=async()=>{try{claude=(await api('claude')).state}catch{claude='missing'}
     cl.replaceChildren(...(claude==='ready'?[el('p.small',{},'Claude Code is signed in. Questions use your own Claude plan.')]:claude==='signedout'?[el('p.small',{},'Claude Code is installed. Sign in with your Claude account, then check again.'),el('div.row',{},el('button',{type:'button',onclick:()=>api('claude/signin',{}).catch(fail)},'Sign in to Claude'),el('button.quiet',{type:'button',onclick:show},'Check again'))]:[el('p.small',{},'To ask Claude for settings, install Claude Code. Open PowerShell and run:'),el('code',{},'irm https://claude.ai/install.ps1 | iex'),el('p.small.muted',{},'It needs a paid Claude plan. Slicing and printing work without it.'),el('div.row',{},el('button.quiet',{type:'button',onclick:show},'Check again'))]))};show()}
@@ -328,20 +328,21 @@ function bar2(){const b=$('#printer');if(!st){b.replaceChildren(el('span.soft',{
       :el('span.num',{},word()+(st.nozzle>45||st.bed>45?`, nozzle ${temp(st.nozzle,st.nozzleTarget)}, plate ${temp(st.bed,st.bedTarget)}`:'')))}
 async function job(a){try{await api('job',{action:a});setTimeout(once,1000)}catch(e){fail(e)}}
 function stopDlg(){dialog('Stop this print?',el('p',{},`${st.file} is ${Math.round(st.progress*100)}% done. A stopped print can't be resumed.`),el('div.row',{},el('button.main',{},'Stop print'),el('button.quiet',{type:'button',onclick:close},'Keep printing')),async()=>{await api('job',{action:'cancel'});close();setTimeout(once,1000)})}
-// The printer says it's printing from the moment it takes a job, while it's still heating. Until the plate
-// and the nozzle reach what the file asks for, this calls it heating, so the live view waits for the real start.
-// The printer also warms up, drops the nozzle to about 140 to get ready, then heats it again. So being hot only
-// counts once it has lasted, and a dropped target on the first layer means it was still getting ready.
-const begun={key:null,on:false,layer:0,hot:0};
-function warmFirst(){if(!working()){begun.key=null;return}const key=desk.active?.print||st.file||'?';if(begun.key!==key)Object.assign(begun,{key,on:false,layer:0,hot:0});
-  const aim_=followed()?.v.info.nozzle||0,low=aim_>0&&st.nozzleTarget>0&&st.nozzleTarget<aim_-40;
-  if(begun.on&&low&&st.state==='printing'&&(st.layers>0?st.layer<=1||st.layer===begun.layer:st.progress<.05))begun.on=false;
-  if(st.state==='printing'&&!begun.on){const i=followed()?.v.info,noz=i?.nozzle||st.nozzleTarget||0,bed=i?.bed||st.bedTarget||0,far=noz>0&&st.nozzle<noz-40;
-    // A layer number left over from the last print doesn't count, but one that moves means it's well under way.
-    if(far)begun.layer=Math.max(begun.layer,st.layer||0);const moved=!far&&(st.layers>0?st.layer>1&&st.layer!==begun.layer:st.progress>.05);
-    const ready=!low&&!far&&st.nozzle>=noz-6&&st.bed>=bed-4;begun.hot=ready?begun.hot||Date.now():0;begun.on=moved&&!low||ready&&Date.now()-begun.hot>=12e3}
-  if(st.state==='printing'&&!begun.on){st.state='heating';st.layer=0}else if(begun.on&&begun.layer>1&&st.layer===begun.layer)st.layer=0;else if(begun.on)begun.layer=0}
-async function once(){try{const was=JSON.stringify(st);st=await api('printer');warmFirst();const c=JSON.stringify(st)!==was;show?.live&&show.follow.report(st,performance.now());if(c&&!P&&!D){deskText();homeScene()}if(c&&P)for(const b of document.querySelectorAll('#tools .sw button'))if(/^(Live|Simulate)$/.test(b.textContent))b.textContent=liveHere()?'Live':'Simulate';if(c){const a=document.activeElement;if(!$('#printer').contains(a)||st.state!==once.s)bar2();once.s=st.state;if(tab==='Print'&&P&&tPrint.upd&&sliced())tPrint.upd()}}catch(e){st={ok:false,error:e.message};bar2();if(!P&&!D)deskText()}}
+// The printer says it's printing from the moment it takes a job, but first it gets ready: it heats the plate
+// and the nozzle, cools the nozzle to about 140 to measure the plate, and heats it again. The file's own
+// moves only start after that, with the purge lines along the front edge. Until then this calls it heating.
+const begun={key:null};const SURE=15e3;
+function warmFirst(){if(!working()){begun.key=null;return}const now=Date.now(),key=desk.active?.print||st.file||'?';if(begun.key!==key)Object.assign(begun,{key,on:false,layer:0,hot:0,peak:0,dip:false,cold:false});
+  if(st.state!=='printing')return;const i=followed()?.v.info,noz=i?.nozzle||st.nozzleTarget||0,bed=i?.bed||st.bedTarget||0,low=noz>0&&st.nozzleTarget>0&&st.nozzleTarget<noz-40,far=noz>0&&st.nozzle<noz-40;
+  begun.peak=Math.max(begun.peak,st.nozzle);if(low&&begun.peak>noz-40)begun.dip=true;
+  // A layer number left over from the last print doesn't count, but one that has moved on means it's well under way.
+  if(far&&!begun.on)begun.layer=Math.max(begun.layer,st.layer||0);const first=st.layers>0?st.layer<=1||st.layer===begun.layer:st.progress<.05;
+  if(begun.on&&low&&first)begun.on=false;
+  if(!begun.on){const ready=!low&&st.nozzle>=noz-6&&st.bed>=bed-4;if(!ready)begun.cold=true;begun.hot=ready?begun.hot||now:0;
+    // After the dip, being hot is the real start. Without one it could still be the first warm-up, so make sure it lasts.
+    begun.on=!first&&!far&&!low||ready&&(begun.dip||now-begun.hot>=SURE)}
+  if(!begun.on){st.state='heating';st.layer=0}else{if(begun.layer>1&&st.layer===begun.layer)st.layer=0;else if(st.layer>1)begun.layer=0;st.hotFor=begun.hot&&begun.cold?(now-begun.hot)/1000:null}}
+async function once(){try{const was=st&&JSON.stringify({...st,hotFor:0});st=await api('printer');warmFirst();const c=JSON.stringify({...st,hotFor:0})!==was;show?.live&&show.follow.report(st,performance.now());if(c&&!P&&!D){deskText();homeScene()}if(c&&P)for(const b of document.querySelectorAll('#tools .sw button'))if(/^(Live|Simulate)$/.test(b.textContent))b.textContent=liveHere()?'Live':'Simulate';if(c){const a=document.activeElement;if(!$('#printer').contains(a)||st.state!==once.s)bar2();once.s=st.state;if(tab==='Print'&&P&&tPrint.upd&&sliced())tPrint.upd()}}catch(e){st={ok:false,error:e.message};bar2();if(!P&&!D)deskText()}}
 async function poll(){if(S.hasCode)await once();else bar2();if(desk.active)await refreshDesk();setTimeout(poll,show?.live?2000:4000)}
 addEventListener('pagehide',()=>navigator.sendBeacon('/api/bye'));
 boot().catch(fail);
@@ -452,7 +453,7 @@ function tick(now){const s=show;if(!s)return;const dt=Math.min(.25,(now-s.was)/1
     if(!calm.matches){s.t+=dt;if(s.t>tl.total+4&&!s.seen){s.seen=true;s.close=R3.admire(shove()[0])}if(s.t>tl.total+60){s.t=0;s.seen=false;if(s.close)R3.home(...shove());s.close=false}demoAt=s.t}const gap=calm.matches?700:s.eased?140:40;
     if(R3.touched()||now-(s.drew||0)>gap){R3.place(Math.min(s.t,tl.total),{...homeLook(spoolOn()),still:calm.matches||s.t>=tl.total,away:calm.matches?1:Math.max(0,Math.min(1,(s.t-tl.total)/4))});s.drew=now}s.raf=requestAnimationFrame(tick);return}
   if(s.live){const t=s.follow.step(dt);s.t=t;const run=st?.ok&&(st.state==='printing'||/^paus/.test(st.state)||st.state==='completed'),L=st?.layers>0&&st.layer>0?st.layer:layerAt(tl,t),all=st?.layers>0?st.layers:N;
-    const word=!st?.ok?'Lost contact with the printer':st.state==='completed'?'Finished':/^paus/.test(st.state)?'Paused':st.state==='printing'?`Layer ${L} of ${all}`:st.state==='heating'&&!settling()?`Heating: nozzle ${Math.round(st.nozzle)}°C, plate ${Math.round(st.bed)}°C`:'Getting ready';
+    const word=!st?.ok?'Lost contact with the printer':st.state==='completed'?'Finished':/^paus/.test(st.state)?'Paused':st.state==='printing'?(L<1?'Priming the nozzle':`Layer ${L} of ${all}`):st.state==='heating'&&!settling()?`Heating: nozzle ${Math.round(st.nozzle)}°C, plate ${Math.round(st.bed)}°C`:'Getting ready';
     const eta=st?.ok&&st.state==='printing'&&st.left>0?`, done about ${new Date(Date.now()+st.left*1000).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})}`:'';s.out.textContent=word+(run&&st.state!=='completed'?`, ${Math.round((st.progress||0)*100)}%`:'')+eta;
     o={nozzleText:st?.ok?`${Math.round(st.nozzle)}°C  /  ${Math.round(st.bed)}°C`:'',active:run||t>0,still:st?.state!=='printing',nozzle:st?.nozzle,light:st?.light,title:word.split(':')[0],line:st?.left>0&&st.state!=='completed'?dur(st.left)+' left':s.name||P?.name||'',share:st?.progress}}
   else{if(s.play){s.t+=dt*s.speed;if(s.t>=tl.total){s.t=tl.total;s.play=false;s.play_.textContent='Play again'}}
