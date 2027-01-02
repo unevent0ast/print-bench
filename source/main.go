@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-const version = "2.4.7"
+const version = "2.4.8"
 
 //go:embed web
 var webFS embed.FS
@@ -33,8 +33,9 @@ type Config struct {
 	OrcaRoot string             `json:"orcaRoot"`
 	Last     Combo              `json:"last"`
 	Picks    []Pick             `json:"picks"`
-	Groups   []string           `json:"groups"` // project folders, including empty ones
-	Prices   map[string]float64 `json:"prices"` // what the person pays per kg, by material
+	Groups   []string           `json:"groups"`            // project folders, including empty ones
+	Prices   map[string]float64 `json:"prices"`            // what the person pays per kg, by material
+	Offered  string             `json:"offered,omitempty"` // the newest update the person has been shown
 }
 
 type App struct {
@@ -970,6 +971,7 @@ func main() {
 	}
 	sub, _ := fs.Sub(webFS, "web")
 	mux.Handle("GET /", http.FileServerFS(sub))
+	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, sub, "icon32.png") }) // browsers sometimes ask for it by this name
 	writeFile(runFile(), running{host, tok, os.Getpid()}, 0o600)
 	defer func() { // a newer copy may own this file by now
 		if b, err := os.ReadFile(runFile()); err == nil && strings.Contains(string(b), fmt.Sprintf(`"Pid": %d`, os.Getpid())) {

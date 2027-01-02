@@ -125,11 +125,16 @@ func (a *App) updateRoutes(mux *http.ServeMux, tok, host string) {
 		force := r.URL.Query().Has("force")
 		a.updMu.Lock()
 		defer a.updMu.Unlock()
-		if force || time.Since(when) > 6*time.Hour {
+		// Opening the window always looks again. In between, every few hours is enough.
+		age := 6 * time.Hour
+		if r.URL.Query().Has("open") {
+			age = time.Minute
+		}
+		if force || time.Since(when) > age {
 			when = time.Now()
 			rel, err := latest()
 			if err != nil {
-				last = nil
+				last, when = nil, time.Time{} // offline, so try again next time
 				if force {
 					return nil, httpErr{502, err.Error()}
 				}
@@ -140,7 +145,20 @@ func (a *App) updateRoutes(mux *http.ServeMux, tok, host string) {
 		if last == nil || !newer(last.Version, version) {
 			return Dict{"available": false, "version": version}, nil
 		}
-		return Dict{"available": true, "version": last.Version, "notes": last.Notes}, nil
+		return Dict{"available": true, "version": last.Version, "notes": last.Notes, "fresh": a.firstOffer(last.Version)}, nil
+	}))
+	mux.HandleFunc("POST /api/update/seen", a.api(func(r *http.Request) (any, error) {
+		var q struct{ Version string }
+		if err := body(r, &q); err != nil {
+			return nil, err
+		}
+		if !verRe.MatchString(q.Version) {
+			return nil, bad("that isn't a version")
+		}
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		a.cfg.Offered = q.Version
+		return Dict{}, writeFile(a.cfgPath(), a.cfg, 0o600)
 	}))
 	mux.HandleFunc("POST /api/update", a.api(func(r *http.Request) (any, error) {
 		a.updMu.Lock()
@@ -170,6 +188,13 @@ func (a *App) updateRoutes(mux *http.ServeMux, tok, host string) {
 		time.AfterFunc(700*time.Millisecond, func() { a.once.Do(func() { close(a.quit) }) })
 		return Dict{"version": rel.Version}, nil
 	}))
+}
+
+// firstOffer says whether the person hasn't been shown this version yet.
+func (a *App) firstOffer(v string) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.cfg.Offered != v
 }
 
 func cleanUpdate() {

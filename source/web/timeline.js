@@ -41,16 +41,16 @@ export function layerAt(tl,t){let lo=0,hi=tl.layers.length;while(lo<hi){const m=
 // Keeps the picture in step with the real printer. The printer says which layer it's on, and this
 // moves through that layer at the pace the file predicts, waiting at its end if it gets ahead.
 export class Follow{
-  constructor(tl){this.tl=tl;this.t=0;this.goal=0;this.end=0;this.rate=1;this.moving=false;this.layer=null;this.since=0;this.first=true}
+  constructor(tl){this.tl=tl;this.t=0;this.goal=0;this.end=0;this.rate=1;this.moving=false;this.layer=null;this.since=0;this.first=true;this.held=false}
   report(s,now){
     const tl=this.tl,on=s.state==='printing',n=tl.layers.length;this.moving=on;
     if(s.state==='completed'){this.goal=this.end=tl.total;this.moving=true;return}
-    if(!on&&!/^paus/.test(s.state)){if(this.first){this.t=0;this.goal=this.end=0}return}
+    if(!on&&!/^paus/.test(s.state)){if(this.first){this.t=0;this.goal=this.end=0;this.held=s.state==='heating'}return}
     const speed=(s.speed>=10?s.speed:100)/100;
     if(s.layer>0&&s.layers>0&&n){
       // Some firmware counts differently from the file, so go by the share of the print when the totals disagree.
       const L=Math.min(n,Math.max(1,Math.abs(s.layers-n)<=1?s.layer:Math.round(s.layer/s.layers*n))),a=tl.layers[L-1],b=tl.layers[L]??tl.total;
-      if(this.first){this.goal=this.t=Math.min(b,Math.max(a,(s.progress||0)*tl.total))}
+      if(this.first){this.goal=this.t=this.held&&L===1?a:Math.min(b,Math.max(a,(s.progress||0)*tl.total))} // seen from the start, so begin at the beginning
       else if(L!==this.layer){if(this.layer&&L===this.layer+1&&this.since){const took=(now-this.since)/1000,plan=tl.layers[L-1]-tl.layers[L-2];if(took>3&&plan>3)this.rate=Math.min(3,Math.max(.3,this.rate*.6+plan/took*.4))}this.goal=Math.max(a,Math.min(b,this.goal))}
       if(L!==this.layer){this.since=this.layer===null?0:now;this.layer=L}
       this.end=b;if(this.goal<a)this.goal=a;if(this.goal>b)this.goal=b;this.speed=speed*this.rate}

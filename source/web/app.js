@@ -41,7 +41,7 @@ const def=c=>S.settings.find(s=>s.kind===c.kind&&s.key===c.key)||{};
 R3.onFlip(u=>{const b=$('#flip');if(b)b.textContent=u?'From above':'From below'});
 async function boot(){
   webgl=V.start();if(!webgl)$('#view').append(el('p',{style:'color:#fff;padding:80px 20px'},'The 3D preview needs graphics acceleration. Slicing and printing still work.'));
-  desk=await api('desk');foot();await refresh();poll();checkUpdate();if(!S.hasCode||!S.orcaOK)setup();
+  desk=await api('desk');foot();await refresh();poll();if(!S.hasCode||!S.orcaOK)setup();checkUpdate(true);
 }
 async function refresh(){S=await api('state');side();if(!P&&!D)welcome()}
 function take(p,n){P=p;const i=S.projects.findIndex(x=>x.id===p.id);i>=0?S.projects[i]=p:S.projects.unshift(p);ver=p.versions.find(v=>v.n===(n??ver?.n))||p.versions.at(-1)}
@@ -302,7 +302,8 @@ addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&!e.shiftKey&&!e.altKey
 $('#openSetup').onclick=()=>setup();
 // Ctrl+U looks for a new version. Enter then installs it.
 addEventListener('keydown',async e=>{if(!(e.ctrlKey||e.metaKey)||e.shiftKey||e.altKey||e.key.toLowerCase()!=='u')return;e.preventDefault();if(e.repeat||checkUpdate.on)return;checkUpdate.on=true;toast('Checking for updates');try{const u=await api('update?force');if(u.available){$('#toast').className='';updateDlg(u);$('#dlg button.main').focus()}else toast(`You have the newest version, ${S.version}`)}catch(x){fail(x)}checkUpdate.on=false});
-async function checkUpdate(){try{const u=await api('update'),b=$('#update');b.hidden=!u.available;if(u.available){b.textContent='Update to '+u.version;b.title='Ctrl+U';b.onclick=()=>updateDlg(u)}}catch{}setTimeout(checkUpdate,36e5)}
+// A new version is offered once, when the window opens. After that the button at the top is the reminder.
+async function checkUpdate(opening){try{const u=await api(opening===true?'update?open':'update'),b=$('#update');b.hidden=!u.available;if(u.available){b.textContent='Update to '+u.version;b.title='Ctrl+U';b.onclick=()=>updateDlg(u);if(opening===true&&u.fresh&&!$('#dlg').open&&!P&&!D){updateDlg(u);$('#dlg button.main').focus();await api('update/seen',{version:u.version})}}}catch{}setTimeout(checkUpdate,36e5)}
 function updateDlg(u){dialog(`Update to ${u.version}`,u.notes?.length&&el('ul',{style:'margin:0;padding-left:20px'},u.notes.map(n=>el('li',{},n))),el('p.small.muted',{},`You have ${S.version}. Your files, profiles and settings stay as they are, and a print that's running isn't affected.${['asking','trying','heating'].includes(st?.warming?.step)?' The printer is preheating. That carries on, and its shutoff time stays the same.':''}`),el('div.row',{},el('button.main',{},'Update now'),el('button.quiet',{type:'button',onclick:close},'Later')),
   async()=>{const r=await api('update',{});for(let i=0;i<80;i++){await new Promise(f=>setTimeout(f,500));try{const s=await fetch('/api/state');if(s.ok&&(await s.json()).version===r.version){location.reload();return}}catch{}}throw Error('The new version is taking a while. Close this window and open workbench again.')})}
 function alertBox(){const a=el('input',{type:'checkbox',checked:desk.alerts}),p=el('input',{type:'checkbox',checked:!!desk.phone}),more=el('div',{style:'display:grid;gap:8px'});const draw=()=>more.replaceChildren(...(desk.phone?[el('p.small',{},'Install the free ntfy app on your phone, choose Subscribe to topic, and enter:'),el('code',{},desk.phone),el('p.small.muted',{},'Alerts go through ntfy.sh, a public service. Anyone who knows this name could read them, so keep it to yourself. They hold only the file name and how the print ended.')]:[]),(desk.alerts||desk.phone)?el('button',{type:'button',style:'justify-self:start',onclick:e=>work(e.currentTarget,'Sending',async()=>{await api('alerts/test',{});toast('Test alert sent')})},'Send a test alert'):'');
@@ -326,7 +327,16 @@ function bar2(){const b=$('#printer');if(!st){b.replaceChildren(el('span.soft',{
       :el('span.num',{},word()+(st.nozzle>45||st.bed>45?`, nozzle ${temp(st.nozzle,st.nozzleTarget)}, plate ${temp(st.bed,st.bedTarget)}`:'')))}
 async function job(a){try{await api('job',{action:a});setTimeout(once,1000)}catch(e){fail(e)}}
 function stopDlg(){dialog('Stop this print?',el('p',{},`${st.file} is ${Math.round(st.progress*100)}% done. A stopped print can't be resumed.`),el('div.row',{},el('button.main',{},'Stop print'),el('button.quiet',{type:'button',onclick:close},'Keep printing')),async()=>{await api('job',{action:'cancel'});close();setTimeout(once,1000)})}
-async function once(){try{const n=await api('printer');const c=JSON.stringify(n)!==JSON.stringify(st);st=n;show?.live&&show.follow.report(st,performance.now());if(c&&!P&&!D){deskText();homeScene()}if(c&&P)for(const b of document.querySelectorAll('#tools .sw button'))if(/^(Live|Simulate)$/.test(b.textContent))b.textContent=liveHere()?'Live':'Simulate';if(c){const a=document.activeElement;if(!$('#printer').contains(a)||st.state!==once.s)bar2();once.s=st.state;if(tab==='Print'&&P&&tPrint.upd&&sliced())tPrint.upd()}}catch(e){st={ok:false,error:e.message};bar2();if(!P&&!D)deskText()}}
+// The printer says it's printing from the moment it takes a job, while it's still heating. Until the plate
+// and the nozzle reach what the file asks for, this calls it heating, so the live view waits for the real start.
+const begun={key:null,on:false,layer:0};
+function warmFirst(){if(!working()){begun.key=null;return}const key=desk.active?.print||st.file||'?';if(begun.key!==key)Object.assign(begun,{key,on:false,layer:0});
+  if(st.state==='printing'&&!begun.on){const i=followed()?.v.info,noz=i?.nozzle||st.nozzleTarget||0,bed=i?.bed||st.bedTarget||0,far=noz>0&&st.nozzle<noz-40;
+    // A layer number left over from the last print doesn't count, but one that moves means it's well under way.
+    if(far)begun.layer=Math.max(begun.layer,st.layer||0);const moved=!far&&(st.layers>0?st.layer>1&&st.layer!==begun.layer:st.progress>.05);
+    begun.on=moved||!far&&st.nozzle>=noz-6&&st.bed>=bed-4}
+  if(st.state==='printing'&&!begun.on)st.state='heating';else if(begun.on&&begun.layer>1&&st.layer===begun.layer)st.layer=0;else if(begun.on)begun.layer=0}
+async function once(){try{const was=JSON.stringify(st);st=await api('printer');warmFirst();const c=JSON.stringify(st)!==was;show?.live&&show.follow.report(st,performance.now());if(c&&!P&&!D){deskText();homeScene()}if(c&&P)for(const b of document.querySelectorAll('#tools .sw button'))if(/^(Live|Simulate)$/.test(b.textContent))b.textContent=liveHere()?'Live':'Simulate';if(c){const a=document.activeElement;if(!$('#printer').contains(a)||st.state!==once.s)bar2();once.s=st.state;if(tab==='Print'&&P&&tPrint.upd&&sliced())tPrint.upd()}}catch(e){st={ok:false,error:e.message};bar2();if(!P&&!D)deskText()}}
 async function poll(){if(S.hasCode)await once();else bar2();if(desk.active)await refreshDesk();setTimeout(poll,show?.live?2000:4000)}
 addEventListener('pagehide',()=>navigator.sendBeacon('/api/bye'));
 boot().catch(fail);

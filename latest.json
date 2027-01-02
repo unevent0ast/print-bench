@@ -1,9 +1,10 @@
 {
- "version": "2.4.7",
+ "version": "2.4.8",
  "file": "Print Bench.exe",
- "sha256": "85b5834fd4b9ce95f8930417efef4c21d7bb58844644d40e6dd889bd03a18bdd",
- "size": 11036160,
+ "sha256": "7c742023a400d1f661d0cb3dbb8e2d5d09948ddc5296201a548d332a2b87e1f2",
+ "size": 11042816,
  "notes": [
-  "Copies now work for 3MF files too, and you can set them on the Print tab as well as in Settings"
+  "The live view waits until the plate and nozzle are fully heated before it starts printing",
+  "workbench looks for updates every time you open it, and offers a new one right away"
  ]
 }
